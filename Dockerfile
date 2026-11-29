@@ -20,6 +20,7 @@ COPY --chown=node:node temple-life.mjs ./temple-life.mjs
 COPY --chown=node:node temple-admin.mjs ./temple-admin.mjs
 COPY --chown=node:node temple-auth.mjs ./temple-auth.mjs
 COPY --chown=node:node temple-lamps.mjs ./temple-lamps.mjs
+COPY --chown=node:node temple-passing-lamps.mjs ./temple-passing-lamps.mjs
 COPY --chown=node:node temple-lanterns.mjs ./temple-lanterns.mjs
 COPY --chown=node:node pond-game.mjs ./pond-game.mjs
 COPY --chown=node:node abbot-quest.mjs ./abbot-quest.mjs

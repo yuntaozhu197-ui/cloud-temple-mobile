@@ -15,6 +15,7 @@ import { createRemoteMotion } from "./three/remoteMotion";
 import { CAT_HIDEOUTS, CAT_SEARCH_RADIUS, TEMPLE_CAT_PLACES, type CatHideout } from "./templeCat";
 import type { CatHuntPhase } from "./useTempleCatHunt";
 import { RUBBING_IDS, RUBBING_LOCATIONS, type RubbingId } from "./rubbing/rubbingData";
+import { TEMPLE_DUTIES, type DutyId } from "./duties/dutyData";
 import TempleLoading from "./TempleLoading";
 type TempleFloor = 1 | 2 | 3;
 
@@ -69,6 +70,9 @@ type WorldProps = {
   rubbingEnabled?: boolean;
   onRubbingOpen?: (id: RubbingId) => void;
   onRubbingArrival?: (id: RubbingId) => void;
+  dutyTravel?: { id: DutyId; request: number } | null;
+  onDutyNearby?: (id: DutyId, nearby: boolean) => void;
+  onDutyOpen?: (id: DutyId) => void;
   participants: Participant[];
   onSeatSelect: (index: number) => void;
   onLeaveSeat: () => void;
@@ -136,7 +140,7 @@ export default function TempleWorld(props: WorldProps) {
   const travel = useRef<(landmark: Landmark) => void>(() => {});
   const zoomView = useRef<(amount: number) => void>(() => {});
   const consumedCatGuide = useRef<string | null>(null);
-  const consumedRubbingTravel = useRef<string | null>(null);
+  const consumedActivityTravel = useRef<string | null>(null);
   const arrivedRubbingTravel = useRef<string | null>(null);
   const [knob, setKnob] = useState({ x: 0, y: 0 });
   const [ready, setReady] = useState(false);
@@ -369,8 +373,8 @@ export default function TempleWorld(props: WorldProps) {
             event.preventDefault();
             event.stopPropagation();
             const state = latest.current;
-            if (!rubbingAllowed(state) || sceneAction || document.querySelector("[role='dialog']") || !rubbingNearby(point)) return;
-            stopRubbingWalk();
+            if (!rubbingAllowed(state) || sceneAction || document.querySelector("[role='dialog']") || !activityNearby(point)) return;
+            stopActivityWalk();
             route = [];
             destination.visible = false;
             releaseControls();
@@ -382,6 +386,26 @@ export default function TempleWorld(props: WorldProps) {
           hotspotButtons.push(button);
           return { ...point, button };
         });
+        const dutyButton = document.createElement("button");
+        dutyButton.type = "button";
+        dutyButton.className = "world-hotspot";
+        dutyButton.style.cssText = hotspotStyle;
+        dutyButton.style.zIndex = "2";
+        const openDuty = (event: MouseEvent) => {
+          event.preventDefault();
+          event.stopPropagation();
+          const state = latest.current;
+          if (!state.dutyTravel || !dutyAvailable(state.dutyTravel.id) || document.querySelector("[role='dialog']")) return;
+          stopActivityWalk();
+          route = [];
+          destination.visible = false;
+          releaseControls();
+          state.onDutyOpen?.(state.dutyTravel.id);
+        };
+        dutyButton.addEventListener("click", openDuty);
+        cleanupListeners.push(() => dutyButton.removeEventListener("click", openDuty));
+        hotspots.appendChild(dutyButton);
+        hotspotButtons.push(dutyButton);
         let nearestCushionIndex = -1;
         const cushionButton = document.createElement("button");
         cushionButton.type = "button";
@@ -513,7 +537,8 @@ export default function TempleWorld(props: WorldProps) {
         const keys = new Set<string>();
         let route: { x: number; z: number }[] = [];
         let guideOwnedRoute: typeof route | null = null;
-        let rubbingWalk: { key: string; route: typeof route } | null = null;
+        let activityWalk: { key: string; route: typeof route } | null = null;
+        let dutyPresence = "";
         let catGuideKey: string | null = null;
         let lastCatGuideStatus: CatGuideStatus | null = null;
         let lastSeat: number | null | undefined;
@@ -600,18 +625,24 @@ export default function TempleWorld(props: WorldProps) {
             && !state.abbotTalking && !state.abbotCinematic && !abbotScene && !state.talkingNpcId;
         }
 
-        function rubbingNearby(point: { x: number; z: number }) {
+        function activityNearby(point: { x: number; z: number }) {
           const position = actor.group.position;
           return Math.hypot(position.x - point.x, position.z - point.z) <= 2.4
             && clearLine(position.x, position.z, point.x, point.z);
         }
 
-        function stopRubbingWalk() {
-          if (rubbingWalk?.route === route) {
+        function dutyAvailable(id: DutyId) {
+          return !sceneAction && !approachingIncense && !approachingLamp && !approachingFish
+            && !approachingMartial && !approachingSkyLantern && !approachingInteraction
+            && !incensePrayerUntil && !lampPrayerUntil && activityNearby(TEMPLE_DUTIES[id]);
+        }
+
+        function stopActivityWalk() {
+          if (activityWalk?.route === route) {
             route = [];
             destination.visible = false;
           }
-          rubbingWalk = null;
+          activityWalk = null;
         }
 
         function getCatModel() {
@@ -1106,7 +1137,7 @@ export default function TempleWorld(props: WorldProps) {
           const time = (now - started) / 1000;
           const state = latest.current;
           if (state.paused) {
-            stopRubbingWalk();
+            stopActivityWalk();
             if (keys.size || joystick.current.x || joystick.current.y || pointerState.id >= 0) releaseControls();
             if (guideOwnedRoute) {
               stopCatGuide();
@@ -1330,17 +1361,20 @@ export default function TempleWorld(props: WorldProps) {
           const controlsBlocked = state.auto || state.meditating || dialogOpen;
           const canRub = !controlsBlocked && rubbingAllowed(state);
           const rubbingRequest = state.rubbingTravel;
-          const rubbingKey = rubbingRequest ? `${rubbingRequest.id}:${rubbingRequest.request}` : null;
-          if (rubbingWalk && (!canRub || rubbingWalk.key !== rubbingKey || rubbingWalk.route !== route)) stopRubbingWalk();
-          if (canRub && rubbingRequest && rubbingKey && strength <= .1 && consumedRubbingTravel.current !== rubbingKey) {
-            consumedRubbingTravel.current = rubbingKey;
-            const point = RUBBING_LOCATIONS[rubbingRequest.id];
-            if (rubbingNearby(point)) {
+          const rubbingKey = canRub && rubbingRequest ? `rubbing:${rubbingRequest.id}:${rubbingRequest.request}` : null;
+          const dutyRequest = controlsBlocked ? null : state.dutyTravel;
+          const dutyPoint = dutyRequest ? TEMPLE_DUTIES[dutyRequest.id] : null;
+          const activityKey = dutyRequest ? `duty:${dutyRequest.id}:${dutyRequest.request}` : rubbingKey;
+          const activityPoint = dutyPoint ? { ...dutyPoint, name: dutyPoint.place } : rubbingKey && rubbingRequest ? RUBBING_LOCATIONS[rubbingRequest.id] : null;
+          if (activityWalk && (activityWalk.key !== activityKey || activityWalk.route !== route)) stopActivityWalk();
+          if (activityKey && activityPoint && strength <= .1 && consumedActivityTravel.current !== activityKey) {
+            consumedActivityTravel.current = activityKey;
+            if (activityNearby(activityPoint)) {
               route = [];
               destination.visible = false;
             } else {
-              travel.current(point);
-              if (route.length) rubbingWalk = { key: rubbingKey, route };
+              travel.current(activityPoint);
+              if (route.length) activityWalk = { key: activityKey, route };
             }
           }
           const catGuide = catHunt?.guide && !catHunt.found && !catHunt.checked.includes(catHunt.guide.target) ? catHunt.guide : null;
@@ -1415,10 +1449,10 @@ export default function TempleWorld(props: WorldProps) {
             if (Math.hypot(position.x - previousX, position.z - previousZ) < 0.001 && route.length) { route = []; destination.visible = false; }
           }
           const walking = Math.hypot(position.x - previousX, position.z - previousZ) > 0.001;
-          if (rubbingWalk && (rubbingWalk.route !== route || route.length === 0)) stopRubbingWalk();
-          if (canRub && rubbingRequest && rubbingKey && !rubbingWalk
-            && consumedRubbingTravel.current === rubbingKey && arrivedRubbingTravel.current !== rubbingKey
-            && rubbingNearby(RUBBING_LOCATIONS[rubbingRequest.id])) {
+          if (activityWalk && (activityWalk.route !== route || route.length === 0)) stopActivityWalk();
+          if (rubbingRequest && rubbingKey && !activityWalk
+            && consumedActivityTravel.current === rubbingKey && arrivedRubbingTravel.current !== rubbingKey
+            && activityNearby(RUBBING_LOCATIONS[rubbingRequest.id])) {
             arrivedRubbingTravel.current = rubbingKey;
             state.onRubbingArrival?.(rubbingRequest.id);
           }
@@ -1894,12 +1928,22 @@ export default function TempleWorld(props: WorldProps) {
             encounteredNpc = nextEncounter;
             state.onNpcEncounter?.(nextEncounter);
           }
+          const dutyNearby = Boolean(dutyRequest && dutyAvailable(dutyRequest.id) && !practiceView && !conversationView);
+          const nextDutyPresence = dutyRequest ? `${activityKey}:${dutyNearby}` : "";
+          if (nextDutyPresence !== dutyPresence) {
+            dutyPresence = nextDutyPresence;
+            if (dutyRequest) state.onDutyNearby?.(dutyRequest.id, dutyNearby);
+          }
+          if (dutyNearby && dutyPoint) {
+            dutyButton.textContent = `当值 · ${dutyPoint.title}`;
+            positionHotspot(dutyButton, dutyPoint.x, world.floorHeightAt(dutyPoint.x, dutyPoint.z) + .9, dutyPoint.z, true, true);
+          } else dutyButton.style.display = "none";
           interactivePoints.forEach(point => {
             const nearby = Math.hypot(position.x - point.x, position.z - point.z) <= 5;
-            positionHotspot(point.button, point.x, point.y, point.z, nearby && !catHunt && Boolean(state.onContextAction) && !state.auto && !state.meditating && !dialogOpen && !martialView && !fishView && !practiceView && !skyLanternView && !interactionView);
+            positionHotspot(point.button, point.x, point.y, point.z, nearby && !dutyNearby && !catHunt && Boolean(state.onContextAction) && !state.auto && !state.meditating && !dialogOpen && !martialView && !fishView && !practiceView && !skyLanternView && !interactionView);
           });
           rubbingPoints.forEach(point => {
-            const available = canRub && !sceneAction && !practiceView && !conversationView && !incensePrayer && !lampPrayer && rubbingNearby(point);
+            const available = canRub && !sceneAction && !practiceView && !conversationView && !incensePrayer && !lampPrayer && activityNearby(point);
             positionHotspot(point.button, point.x, world.floorHeightAt(point.x, point.z) + .9, point.z, available, true);
           });
           const availableCushion = world.cushions[nearestCushionIndex];

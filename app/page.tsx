@@ -1,7 +1,7 @@
 "use client";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Volume2, VolumeX, CircleHelp, X, Leaf, Pause, Play, Wind, Share2, Sparkles, Camera, MoreHorizontal, PawPrint, ScrollText } from "lucide-react";
+import { Volume2, VolumeX, CircleHelp, X, Leaf, Pause, Play, Wind, Share2, Sparkles, Camera, MoreHorizontal, PawPrint, ScrollText, Flame, Sprout } from "lucide-react";
 import TempleWorld from "./TempleWorld";
 import TempleLoading from "./TempleLoading";
 import SocialTemple from "./SocialTemple";
@@ -35,6 +35,8 @@ import { sharedTempleCatDay, TEMPLE_CAT_PLACES, type TempleCatEvent } from "./te
 import { useTempleCatHunt } from "./useTempleCatHunt";
 import { RubbingSuggestion, RubbingWayfinding } from "./rubbing/RubbingHud";
 import { useTempleRubbing } from "./rubbing/useTempleRubbing";
+import { DutyBoard, DutyWayfinding } from "./duties/DutyBoard";
+import { useTempleDuty } from "./duties/useTempleDuty";
 import "./temple-theme.css";
 type Visitor = { id: string; name: string; seat: number | null; action: string; meditating: boolean; joinedAt: number; x: number; z: number; heading: number; floor?: 1 | 2 | 3; at?: number; bowSpeed?: 1 | 4; accessoryId?: AbbotAccessoryId | null; accessories?: AbbotOutfit };
 type Room = { selfId: string; now: number; participants: Visitor[]; total: number; meditatingCount: number };
@@ -44,6 +46,8 @@ const TempleCatGame = lazy(() => import("./TempleCatGame"));
 const TempleOddities = lazy(() => import("./TempleOddities"));
 const TempleRubbing = lazy(() => import("./rubbing/TempleRubbing"));
 const RubbingBook = lazy(() => import("./rubbing/RubbingBook"));
+const TemplePassingLamps = lazy(() => import("./TemplePassingLamps"));
+const TempleDutyActivity = lazy(() => import("./duties/TempleDutyActivity"));
 function savedVolume(key: string) {
  try {
   const saved = localStorage.getItem(key);
@@ -73,6 +77,9 @@ function TempleGame({ account, onSignedOut }: { account: AccountUser; onSignedOu
  const cat = useTempleCatHunt(account.id);
  const rubbing = useTempleRubbing(account.id);
  const rubbingDialog = rubbing.dialog;
+ const duty = useTempleDuty(account.id);
+ const dutyOverlay = duty.boardOpen || Boolean(duty.activity);
+ const [passingLamps, setPassingLamps] = useState<"menu" | "departure" | null>(null);
  const catRound = cat.round;
  const catModal = catRound?.phase === "intro" || catRound?.phase === "found";
  const catWorldActive = catRound && catRound.phase !== "intro";
@@ -135,6 +142,11 @@ function TempleGame({ account, onSignedOut }: { account: AccountUser; onSignedOu
  const [ritualPulse, setRitualPulse] = useState(0);
  const [exitRequest, setExitRequest] = useState(0);
  const [feedbackRequest, setFeedbackRequest] = useState(0);
+ const closePassingLamps = () => {
+  if (passingLamps === "departure") setExitRequest(value => value + 1);
+  else requestAnimationFrame(() => menuButton.current?.focus({ preventScroll: true }));
+  setPassingLamps(null);
+ };
  const [bowSpeed, setBowSpeed] = useState<1 | 4>(1);
  const bowSpeedRef = useRef(bowSpeed);
  bowSpeedRef.current = bowSpeed;
@@ -451,9 +463,12 @@ function TempleGame({ account, onSignedOut }: { account: AccountUser; onSignedOu
   setAbbotCinematic({ id: ++abbotCinematicId.current, kind, variant: abbotQuest.snapshot?.quest.ceremony ?? 0 });
   tone(kind === "blessing" ? "lamp" : "prayer");
  };
- const rubbingEnabled = worldReady && !rubbingDialog && !catRound && !odditiesOpen && !auto && !meditating
+ const courtyardActivitiesEnabled = worldReady && !rubbingDialog && !catRound && !odditiesOpen && !passingLamps && !auto && !meditating
   && !abbotTalking && !abbotCinematic && !talkingNpcId && !modal && !lampOpen && !skyLanternOpen && !pondOpen
   && !practiceGamesOpen && !accessoriesOpen && !soundSettingsOpen;
+ const dutyEnabled = courtyardActivitiesEnabled && !dutyOverlay;
+ const rubbingEnabled = dutyEnabled && !duty.travel;
+ const quietCourtyard = Boolean(passingLamps || dutyOverlay || duty.travel);
  const cancelRubbingTravel = rubbing.cancelTravel;
  useEffect(() => {
   if (!rubbingEnabled && !rubbingDialog) cancelRubbingTravel();
@@ -463,20 +478,38 @@ function TempleGame({ account, onSignedOut }: { account: AccountUser; onSignedOu
   rubbing.closeDialog();
   requestAnimationFrame(() => menuButton.current?.focus({ preventScroll: true }));
  };
+ const closeDutyBoard = () => {
+  duty.setBoardOpen(false);
+  requestAnimationFrame(() => menuButton.current?.focus({ preventScroll: true }));
+ };
+ const startDutyTravel = () => {
+  setPracticeOpen(false);
+  rubbing.dismissIntroduction();
+  duty.startTravel();
+ };
+ const openPassingLampsFromDeparture = () => {
+  cat.close();
+  duty.cancelTravel();
+  setPassingLamps("departure");
+ };
+ const overlayPausesWorld = odditiesOpen || Boolean(rubbingDialog) || Boolean(passingLamps) || dutyOverlay;
  if (departed) return <div className="site-shell temple-game temple-departure"><Lotus /><h1>愿你带着平静，回到生活</h1><p>谢谢你来坐坐，我们下次再见。</p><button className="primary-button" onClick={() => window.location.reload()}>再回寺里走走</button></div>;
  return (
   <div className="site-shell temple-game" onKeyDownCapture={unlockAudio} onPointerDownCapture={unlockAudio}>
-   <main className="temple-stage" aria-label="云间寺三维庭院" inert={catModal || odditiesOpen || Boolean(rubbingDialog)}>
+   <main className="temple-stage" aria-label="云间寺三维庭院" inert={catModal || overlayPausesWorld}>
     {worldLoading && <TempleLoading stage="world" />}
     <div className="courtyard world-courtyard">
      <TempleWorld
-      paused={odditiesOpen || Boolean(rubbingDialog)}
+      paused={overlayPausesWorld}
       onLoadingChange={setWorldLoading}
       onReadyChange={setWorldReady}
       rubbingEnabled={rubbingEnabled}
       rubbingTravel={rubbing.travel}
       onRubbingOpen={rubbing.openPrint}
       onRubbingArrival={rubbing.arrive}
+      dutyTravel={dutyEnabled && !menuOpen && !practiceOpen ? duty.travel : null}
+      onDutyNearby={duty.setNearby}
+      onDutyOpen={duty.startActivity}
       catPhase={catRound?.phase}
       catPortraitCanvas={catPortraitCanvas}
       catHunt={catWorldActive ? { id: catRound.id, checked: catRound.checked, inspection: catRound.inspection, found: catRound.phase === "search" ? null : cat.target, guide: cat.guide } : null}
@@ -558,6 +591,8 @@ function TempleGame({ account, onSignedOut }: { account: AccountUser; onSignedOu
      <button onClick={() => { setMenuOpen(false); setSoundSettingsOpen(true); }}>{gameVolume > 0 || templeVolume > 0 ? <Volume2 size={18} /> : <VolumeX size={18} />}声音设置</button>
      <SocialTemple compact incenseRequest={incenseRequest} incenseShrine={incenseShrine} selfId={account.id} onInteraction={unlockAudio} onIncense={shrine => { setIncenseShrine(shrine); setIncensePulse(count => count + 1); }} onNotice={notify} />
      <button onClick={() => { setMenuOpen(false); setLampOpen(true); }}><Sparkles size={18} />我的长明灯</button>
+     <button aria-haspopup="dialog" disabled={Boolean(catRound) || abbotTalking || Boolean(abbotCinematic)} onClick={() => { setMenuOpen(false); duty.cancelTravel(); setPassingLamps("menu"); }}><Flame size={18} />留盏灯给下一位</button>
+     <button aria-haspopup="dialog" disabled={!dutyEnabled} onClick={() => { setMenuOpen(false); setPracticeOpen(false); duty.cancelTravel(); duty.setBoardOpen(true); }}><Sprout size={18} />寺里小当值</button>
      <button onClick={() => { setMenuOpen(false); setPracticeGamesOpen(true); }}><Sparkles size={18} />修行小游戏</button>
      {!catRound && <button onClick={openCatGame} disabled={auto || meditating}><PawPrint size={18} />今日寻猫</button>}
      {!catRound && <button aria-haspopup="dialog" onClick={() => { setMenuOpen(false); rubbing.openBook(); }} disabled={!rubbingEnabled}><ScrollText size={18} />山门拓印</button>}
@@ -571,7 +606,7 @@ function TempleGame({ account, onSignedOut }: { account: AccountUser; onSignedOu
       if (kind === "sponsor") tone("prayer");
       if (kind === "flower") setFlowerPulse(value => value + 1);
       if (kind === "ritual") setRitualPulse(value => value + 1);
-     }} onLeave={leaveTemple} />
+     }} onLeave={leaveTemple} onPassingLamps={openPassingLampsFromDeparture} />
      <button onClick={() => { setMenuOpen(false); setModal("practice"); }}><Sparkles size={18} />我的修行</button>
      <button onClick={() => { setMenuOpen(false); void share(); }}><Share2 size={18} />邀请朋友</button>
      <button onClick={() => { setMenuOpen(false); setModal("help"); }}><CircleHelp size={18} />玩法帮助</button>
@@ -584,7 +619,8 @@ function TempleGame({ account, onSignedOut }: { account: AccountUser; onSignedOu
     </button>
     {showRubbingSuggestion && <RubbingSuggestion onStart={() => rubbing.startTravel("bell")} onSkip={rubbing.dismissIntroduction} />}
     {rubbing.travel && rubbingEnabled && !menuOpen && <RubbingWayfinding id={rubbing.travel.id} arrived={rubbing.travel.arrived} onCancel={cancelRubbingTravel} />}
-    {!catRound && !worldLoading && !auto && !meditating && !practiceOpen && !menuOpen && !abbotTalking && !abbotCinematic && !showRubbingSuggestion && !rubbing.travel && <button className="temple-cat-launcher" onClick={openCatGame}><PawPrint size={17} aria-hidden="true" />今日寻猫</button>}
+    {duty.travel && dutyEnabled && !menuOpen && !practiceOpen && <DutyWayfinding id={duty.travel.id} nearby={duty.travel.nearby} onGo={startDutyTravel} onCancel={duty.cancelTravel} />}
+    {!catRound && !worldLoading && !auto && !meditating && !practiceOpen && !menuOpen && !abbotTalking && !abbotCinematic && !showRubbingSuggestion && !rubbing.travel && !quietCourtyard && <button className="temple-cat-launcher" onClick={openCatGame}><PawPrint size={17} aria-hidden="true" />今日寻猫</button>}
     {!catRound && isSeated && !auto && <button className="practice-toggle" onClick={() => meditating ? finishMeditation() : setPracticeOpen(value => !value)}>{meditating ? "结束静坐" : practiceOpen ? "收起动作" : "修行"}</button>}
     {!catRound && isSeated && <section className="game-action-dock" hidden={meditating || (!practiceOpen && !auto)} aria-label="蒲团上的修行动作">
      <button className={`bow-speed-control ${bowSpeed === 4 ? "is-active" : ""}`} disabled={meditating} aria-pressed={bowSpeed === 4} aria-label={bowSpeed === 1 ? "一键切换4倍速自动礼拜" : "恢复正常速度自动礼拜"} onClick={() => { setBowSpeed(value => value === 1 ? 4 : 1); notify(bowSpeed === 1 ? "自动礼拜已切换为4倍速，仍会完成108拜" : "已恢复正常礼拜速度"); }}>{bowSpeed === 1 ? "加速 ×4" : "恢复 ×1"}</button>
@@ -625,10 +661,23 @@ function TempleGame({ account, onSignedOut }: { account: AccountUser; onSignedOu
      ? <RubbingBook album={rubbing.album} onVisit={rubbing.startTravel} onClose={closeRubbingDialog} />
      : <TempleRubbing key={rubbingDialog.id} id={rubbingDialog.id} alreadyCollected={Boolean(rubbing.album.prints[rubbingDialog.id])} onCollect={() => rubbing.collect(rubbingDialog.id)} onClose={closeRubbingDialog} />}
    </Suspense>}
-   <TempleResidents residentId={catRound || showRubbingSuggestion || rubbingDialog || rubbing.travel || odditiesOpen || menuOpen || abbotNearby || abbotTalking || abbotCinematic ? null : residentId} onConversationChange={setTalkingNpcId} />
+   {passingLamps && <Suspense fallback={createPortal(<div className="temple-cat-pending" role="status">正在打开留灯处…</div>, document.body)}>
+    <TemplePassingLamps playerId={account.id} onClose={closePassingLamps} />
+   </Suspense>}
+   {duty.boardOpen && <DutyBoard id={duty.today.id} completed={duty.completed} onGo={startDutyTravel} onClose={closeDutyBoard} />}
+   {duty.activity && <Suspense fallback={createPortal(<div className="temple-cat-pending" role="status">正在准备当值…</div>, document.body)}>
+    <TempleDutyActivity id={duty.activity.id} onClose={() => { duty.setActivity(null); duty.setBoardOpen(true); }} onComplete={() => {
+     if (duty.complete()) {
+      tone("prayer");
+      notify("今日当值已完成，辛苦了。");
+      requestAnimationFrame(() => menuButton.current?.focus({ preventScroll: true }));
+     }
+    }} />
+   </Suspense>}
+   <TempleResidents residentId={catRound || showRubbingSuggestion || rubbingDialog || rubbing.travel || odditiesOpen || quietCourtyard || menuOpen || abbotNearby || abbotTalking || abbotCinematic ? null : residentId} onConversationChange={setTalkingNpcId} />
    <TemplePracticeGames open={practiceGamesOpen} snapshot={practiceGames.snapshot} error={practiceGames.error} busy={practiceGames.busy} onClose={() => setPracticeGamesOpen(false)} onPlay={playPracticeGame} onRetry={practiceGames.retry} />
    <TempleAccessories open={accessoriesOpen} snapshot={abbotQuest.snapshot} onClose={() => setAccessoriesOpen(false)} onEquip={abbotQuest.equipAccessory} />
-   <TempleAbbot snapshot={catRound || odditiesOpen || showRubbingSuggestion || rubbingDialog || rubbing.travel ? null : abbotQuest.snapshot} nearby={!catRound && !odditiesOpen && !showRubbingSuggestion && !rubbingDialog && !rubbing.travel && abbotNearby && !auto && !meditating} cinematic={abbotCinematic?.kind ?? null} ceremony={abbotCinematic?.variant}
+   <TempleAbbot snapshot={catRound || odditiesOpen || quietCourtyard || showRubbingSuggestion || rubbingDialog || rubbing.travel ? null : abbotQuest.snapshot} nearby={!catRound && !odditiesOpen && !quietCourtyard && !showRubbingSuggestion && !rubbingDialog && !rubbing.travel && abbotNearby && !auto && !meditating} cinematic={abbotCinematic?.kind ?? null} ceremony={abbotCinematic?.variant}
     onConversationChange={setAbbotTalking} onNavigate={navigateToAbbot}
     onAccept={() => abbotQuest.act("accept")} onComplete={() => abbotQuest.act("complete")}
     onCinematic={startAbbotCinematic} onSkipCinematic={() => setAbbotCinematic(null)} error={abbotQuest.error} onOpenAccessories={() => setAccessoriesOpen(true)} />

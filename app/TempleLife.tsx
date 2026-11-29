@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { BookOpen, Download, Flower2, Heart, LogOut, Plus, RefreshCw, Save, Send, Trash2, X } from "lucide-react";
+import { BookOpen, Download, Flame, Flower2, Heart, LogOut, Plus, RefreshCw, Save, Send, Trash2, X } from "lucide-react";
 import "./life.css";
 
 type Diary = {
@@ -36,6 +36,7 @@ type Props = {
   onProfileChange: () => void;
   onOffering: (kind: "flower" | "ritual" | "sponsor") => void;
   onLeave: () => void;
+  onPassingLamps: () => void;
 };
 type Tab = "diary" | "offerings" | "profile" | "feedback" | "leave";
 type RitualKind = "平安祈愿" | "追思祝福" | "感恩回向";
@@ -78,7 +79,7 @@ function validLength(value: string, minimum: number, maximum: number) {
   return length >= minimum && length <= maximum;
 }
 
-export default function TempleLife({ selfId, exitRequest = 0, feedbackRequest = 0, flowerRequest = 0, ritualRequest = 0, onNotice, onProfileChange, onOffering, onLeave }: Props) {
+export default function TempleLife({ selfId, exitRequest = 0, feedbackRequest = 0, flowerRequest = 0, ritualRequest = 0, onNotice, onProfileChange, onOffering, onLeave, onPassingLamps }: Props) {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<Tab>("diary");
   const [ritualOnly, setRitualOnly] = useState(false);
@@ -379,7 +380,10 @@ export default function TempleLife({ selfId, exitRequest = 0, feedbackRequest = 
                 <Send size={18} />{busy === "feedback" ? "正在提交…" : tab === "leave" ? "提交并离寺" : "发送留言"}
               </button>
             </form>
-            {tab === "leave" && <button className="life-button secondary life-leave-button" disabled={Boolean(busy)} onClick={() => { setOpen(false); callbacks.current.onLeave(); }}><LogOut size={18} />直接离寺</button>}
+            {tab === "leave" && <>
+              <button className="life-button secondary life-leave-button" disabled={Boolean(busy)} onClick={() => { setOpen(false); onPassingLamps(); }}><Flame size={18} />留盏灯再离寺</button>
+              <button className="life-button secondary life-leave-button" disabled={Boolean(busy)} onClick={() => { setOpen(false); callbacks.current.onLeave(); }}><LogOut size={18} />直接离寺</button>
+            </>}
           </>}
           {snapshot?.trial.temporaryRecords && <p className="life-trial">免费体验服务的日记、名字和心意记录可能在休眠或重启后重置。私人日记可点击“导出备份”保存到自己的设备。</p>}
         </div>

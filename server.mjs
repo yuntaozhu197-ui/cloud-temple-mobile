@@ -11,6 +11,7 @@ import { createTempleLife } from "./temple-life.mjs";
 import { createTempleAdmin } from "./temple-admin.mjs";
 import { createTempleAuth } from "./temple-auth.mjs";
 import { createTempleLamps } from "./temple-lamps.mjs";
+import { createTemplePassingLamps } from "./temple-passing-lamps.mjs";
 import { createTempleLanterns } from "./temple-lanterns.mjs";
 import { createPondGame } from "./pond-game.mjs";
 import { createAbbotQuest } from "./abbot-quest.mjs";
@@ -342,6 +343,7 @@ export function createTempleServer({
   const life = createTempleLife(database, { trialMode });
   const admin = createTempleAdmin(database, { credentialHash: adminCredentialHash, now, trialMode });
   const lamps = createTempleLamps(database, { trialMode });
+  const passingLamps = createTemplePassingLamps(database, { trialMode });
   const lanterns = createTempleLanterns(database);
   const pond = createPondGame(database, { trialMode });
   const abbot = createAbbotQuest(database, { trialMode });
@@ -822,7 +824,8 @@ export function createTempleServer({
         sendJson(response, result.body, result.status, { cookie: result.cookies });
         return;
       }
-      const requiresAuth = ["/api/room", "/api/move", "/api/presence", "/api/social", "/api/incense", "/api/life", "/api/lamps", "/api/lanterns", "/api/pond", "/api/abbot", "/api/practice-games", "/api/cat-game"].includes(pathname);
+      const passingLampRequest = pathname === "/api/passing-lamps";
+      const requiresAuth = passingLampRequest || ["/api/room", "/api/move", "/api/presence", "/api/social", "/api/incense", "/api/life", "/api/lamps", "/api/lanterns", "/api/pond", "/api/abbot", "/api/practice-games", "/api/cat-game"].includes(pathname);
       const identity = requiresAuth ? auth.resolve(request) : undefined;
       if (requiresAuth && !identity) {
         request.resume();
@@ -872,20 +875,25 @@ export function createTempleServer({
         sendJson(response, { ok: true }, 200, identity);
         return;
       }
-      if (pathname === "/api/life" || pathname === "/api/lamps" || pathname === "/api/lanterns" || pathname === "/api/pond" || pathname === "/api/abbot" || pathname === "/api/practice-games") {
-        const feature = pathname === "/api/lamps" ? lamps : pathname === "/api/lanterns" ? lanterns : pathname === "/api/pond" ? pond : pathname === "/api/abbot" ? abbot : pathname === "/api/practice-games" ? practiceGames : life;
+      if (passingLampRequest || pathname === "/api/life" || pathname === "/api/lamps" || pathname === "/api/lanterns" || pathname === "/api/pond" || pathname === "/api/abbot" || pathname === "/api/practice-games") {
+        const feature = passingLampRequest ? passingLamps : pathname === "/api/lamps" ? lamps : pathname === "/api/lanterns" ? lanterns : pathname === "/api/pond" ? pond : pathname === "/api/abbot" ? abbot : pathname === "/api/practice-games" ? practiceGames : life;
         if (!["GET", "POST"].includes(request.method)) {
           response.setHeader("Allow", "GET, POST");
           sendJson(response, { error: "method_not_allowed" }, 405, identity);
           return;
         }
-        if (request.method === "POST" && !sameOrigin(request, publicOrigin)) {
+        if (request.method === "POST" && (!sameOrigin(request, publicOrigin) || (passingLampRequest && request.headers["sec-fetch-site"] === "cross-site"))) {
           request.resume();
           sendJson(response, { error: "invalid_origin", message: "请在寺庙网页内操作。" }, 403, identity);
           return;
         }
         let body;
         if (request.method === "POST") {
+          if (passingLampRequest && request.headers["content-type"]?.split(";")[0].trim().toLowerCase() !== "application/json") {
+            request.resume();
+            sendJson(response, { error: "invalid_content_type", message: "请在留灯界面重新操作。" }, 415, identity);
+            return;
+          }
           try { body = await readJson(request); }
           catch {
             sendJson(response, { error: "invalid_request", message: "内容未送达，请检查字数后重试。" }, 400, identity);
