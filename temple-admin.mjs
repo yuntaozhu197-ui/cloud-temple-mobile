@@ -9,7 +9,7 @@ const SESSION_LENGTH = 8 * 60 * 60 * 1000;
 const LOGIN_WINDOW = 10 * 60 * 1000;
 const LOGIN_ATTEMPTS = 8;
 const MAX_ATTEMPT_BUCKETS = 2048;
-const MAX_SEEN_PLAYERS = 8192;
+const MAX_RECENT_ACTIVITY = 8192;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const BEIJING_OFFSET = 8 * 60 * 60 * 1000;
 const VISIT_RETENTION_DAYS = 90;
@@ -50,6 +50,36 @@ function loginAddress(request) {
   return isIP(forwarded ?? "") ? forwarded : request.socket.remoteAddress ?? "unknown";
 }
 
+function dailyActivity(database, table, keyColumn, keyPrefix) {
+  const insert = database.prepare(`INSERT OR IGNORE INTO ${table} (day, ${keyColumn}) VALUES (?, ?)`);
+  const prune = database.prepare(`DELETE FROM ${table} WHERE day < ?`);
+  const unique = database.prepare(`SELECT COUNT(DISTINCT ${keyColumn}) AS count FROM ${table} WHERE day BETWEEN ? AND ?`);
+  const daily = database.prepare(`SELECT day, COUNT(*) AS count FROM ${table} WHERE day BETWEEN ? AND ? GROUP BY day`);
+  const seen = new Set();
+  let seenDay;
+
+  return {
+    record(id, day) {
+      if (day !== seenDay) {
+        prune.run(day - VISIT_RETENTION_DAYS + 1);
+        seen.clear();
+        seenDay = day;
+      }
+      if (seen.has(id)) return;
+      const key = digest(`${keyPrefix}:${id}`).toString("hex");
+      insert.run(day, key);
+      if (seen.size >= MAX_RECENT_ACTIVITY) seen.delete(seen.values().next().value);
+      seen.add(id);
+    },
+    counts(firstDay, lastDay) {
+      return new Map(daily.all(firstDay, lastDay).map(row => [row.day, row.count]));
+    },
+    unique(firstDay, lastDay) {
+      return unique.get(firstDay, lastDay).count;
+    },
+  };
+}
+
 export function createTempleAdmin(database, { credentialHash, now = Date.now, trialMode = false } = {}) {
   const enabled = typeof credentialHash === "string" && /^[0-9a-f]{64}$/i.test(credentialHash);
   const expected = enabled ? Buffer.from(credentialHash, "hex") : null;
@@ -60,6 +90,12 @@ export function createTempleAdmin(database, { credentialHash, now = Date.now, tr
     );
     CREATE TABLE IF NOT EXISTS temple_player_days (
       day INTEGER NOT NULL, player_key TEXT NOT NULL, PRIMARY KEY (day, player_key)
+    ) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS temple_traffic_tracking (
+      id INTEGER PRIMARY KEY CHECK (id = 1), started_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS temple_browser_days (
+      day INTEGER NOT NULL, browser_key TEXT NOT NULL, PRIMARY KEY (day, browser_key)
     ) WITHOUT ROWID;
     CREATE TABLE IF NOT EXISTS temple_cat_events (
       player_key TEXT NOT NULL,
@@ -75,13 +111,14 @@ export function createTempleAdmin(database, { credentialHash, now = Date.now, tr
     CREATE INDEX IF NOT EXISTS temple_admin_session_expiry ON temple_admin_sessions(expires_at);
     CREATE INDEX IF NOT EXISTS temple_feedback_recent ON temple_feedback(created_at DESC, id);
   `);
-  database.prepare("INSERT OR IGNORE INTO temple_admin_tracking (id, started_at) VALUES (1, ?)").run(now());
+  const initializedAt = now();
+  database.prepare("INSERT OR IGNORE INTO temple_admin_tracking (id, started_at) VALUES (1, ?)").run(initializedAt);
+  database.prepare("INSERT OR IGNORE INTO temple_traffic_tracking (id, started_at) VALUES (1, ?)").run(initializedAt);
   const trackingSince = database.prepare("SELECT started_at AS startedAt FROM temple_admin_tracking WHERE id = 1").get().startedAt;
+  const trafficTrackingSince = database.prepare("SELECT started_at AS startedAt FROM temple_traffic_tracking WHERE id = 1").get().startedAt;
+  const players = dailyActivity(database, "temple_player_days", "player_key", "cloud-temple-player-day");
+  const browsers = dailyActivity(database, "temple_browser_days", "browser_key", "cloud-temple-browser-day");
   const query = {
-    visit: database.prepare("INSERT OR IGNORE INTO temple_player_days (day, player_key) VALUES (?, ?)"),
-    pruneVisits: database.prepare("DELETE FROM temple_player_days WHERE day < ?"),
-    playerCount: database.prepare("SELECT COUNT(DISTINCT player_key) AS count FROM temple_player_days WHERE day BETWEEN ? AND ?"),
-    dailyCount: database.prepare("SELECT day, COUNT(*) AS players FROM temple_player_days WHERE day BETWEEN ? AND ? GROUP BY day"),
     catEvent: database.prepare("INSERT OR IGNORE INTO temple_cat_events (player_key, challenge_day, event, activity_day) VALUES (?, ?, ?, ?)"),
     catPriorEvent: database.prepare("SELECT 1 FROM temple_cat_events WHERE player_key = ? AND challenge_day = ? AND event = ? AND activity_day <= ? LIMIT 1"),
     catCounts: database.prepare(`SELECT event, COUNT(DISTINCT player_key) AS count FROM temple_cat_events
@@ -101,24 +138,28 @@ export function createTempleAdmin(database, { credentialHash, now = Date.now, tr
     pruneSessions: database.prepare("DELETE FROM temple_admin_sessions WHERE expires_at <= ?"),
   };
   const loginAttempts = new Map();
-  const seenPlayers = new Set();
   const catGameRequests = new Map();
-  let seenDay;
   let catPrunedDay;
+  let lastActivityErrorAt = -Infinity;
+
+  function recordActivity(activity, id, timestamp) {
+    if (typeof id !== "string" || !id || !Number.isFinite(timestamp)) return;
+    try {
+      activity.record(id, dayNumber(timestamp));
+    } catch (error) {
+      if (timestamp - lastActivityErrorAt >= 60_000) {
+        lastActivityErrorAt = timestamp;
+        console.error("Unable to record temple activity", error?.code ?? "unknown_error");
+      }
+    }
+  }
 
   function recordVisit(identity, timestamp = now()) {
-    if (typeof identity?.id !== "string" || !identity.id || !Number.isFinite(timestamp)) return;
-    const day = dayNumber(timestamp);
-    if (day !== seenDay) {
-      query.pruneVisits.run(day - VISIT_RETENTION_DAYS + 1);
-      seenPlayers.clear();
-      seenDay = day;
-    }
-    if (seenPlayers.has(identity.id)) return;
-    const playerKey = digest(`cloud-temple-player-day:${identity.id}`).toString("hex");
-    query.visit.run(day, playerKey);
-    if (seenPlayers.size >= MAX_SEEN_PLAYERS) seenPlayers.delete(seenPlayers.values().next().value);
-    seenPlayers.add(identity.id);
+    recordActivity(players, identity?.id, timestamp);
+  }
+
+  function recordBrowser(identity, timestamp = now()) {
+    recordActivity(browsers, identity?.id, timestamp);
   }
 
   function recordCatGame(identity, { day, event }, timestamp = now()) {
@@ -133,7 +174,7 @@ export function createTempleAdmin(database, { credentialHash, now = Date.now, tr
 
     let bucket = catGameRequests.get(identity.id);
     if (!bucket || bucket.until <= timestamp) {
-      if (!bucket && catGameRequests.size >= MAX_SEEN_PLAYERS) catGameRequests.delete(catGameRequests.keys().next().value);
+      if (!bucket && catGameRequests.size >= MAX_RECENT_ACTIVITY) catGameRequests.delete(catGameRequests.keys().next().value);
       bucket = { count: 0, until: timestamp + CAT_GAME_RATE_WINDOW };
       catGameRequests.set(identity.id, bucket);
     }
@@ -162,18 +203,24 @@ export function createTempleAdmin(database, { credentialHash, now = Date.now, tr
   function metricsAt(timestamp, onlineCount) {
     const today = dayNumber(timestamp);
     const firstDay = today - 6;
-    const counts = new Map(query.dailyCount.all(firstDay, today).map(row => [row.day, row.players]));
-    const daily = Array.from({ length: 7 }, (_, index) => {
-      const day = firstDay + index;
-      return { date: dayLabel(day), players: counts.get(day) ?? 0 };
-    });
+    const days = Array.from({ length: 7 }, (_, index) => firstDay + index);
+    const playerCounts = players.counts(firstDay, today);
+    const browserCounts = browsers.counts(firstDay, today);
     return {
       online: onlineCount,
-      today: counts.get(today) ?? 0,
-      last7Days: query.playerCount.get(firstDay, today).count,
-      last30Days: query.playerCount.get(today - 29, today).count,
-      daily,
+      today: playerCounts.get(today) ?? 0,
+      last7Days: players.unique(firstDay, today),
+      last30Days: players.unique(today - 29, today),
+      daily: days.map(day => ({ date: dayLabel(day), players: playerCounts.get(day) ?? 0 })),
       trackingSince,
+      generatedAt: timestamp,
+      traffic: {
+        today: browserCounts.get(today) ?? 0,
+        last7Days: browsers.unique(firstDay, today),
+        last30Days: browsers.unique(today - 29, today),
+        trackingSince: trafficTrackingSince,
+        daily: days.map(day => ({ date: dayLabel(day), visitors: browserCounts.get(day) ?? 0 })),
+      },
       catGame: { today: catGameCounts(today, today), last7Days: catGameCounts(firstDay, today) },
     };
   }
@@ -334,5 +381,5 @@ export function createTempleAdmin(database, { credentialHash, now = Date.now, tr
     sendJson(response, 200, snapshot(timestamp, onlineCount, offset));
   }
 
-  return { enabled, recordVisit, recordCatGame, snapshot, handleSession, handleApi };
+  return { enabled, recordVisit, recordBrowser, recordCatGame, snapshot, handleSession, handleApi };
 }

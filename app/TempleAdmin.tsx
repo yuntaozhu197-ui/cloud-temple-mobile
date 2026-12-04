@@ -3,17 +3,17 @@ import { ArrowLeft, ChevronLeft, ChevronRight, Download, LockKeyhole, LogOut, Me
 import "./admin.css";
 
 type CatGameCounts = { started: number; completed: number; shared: number };
+type UsageWindow = { today: number; last7Days: number; last30Days: number; trackingSince: number };
+type UsageMetrics = UsageWindow & {
+  online: number;
+  daily: { date: string; players: number }[];
+  generatedAt?: number;
+  traffic?: UsageWindow & { daily: { date: string; visitors: number }[] };
+  catGame?: { today: CatGameCounts; last7Days: CatGameCounts };
+};
 
 type DashboardData = {
-  metrics: {
-    online: number;
-    today: number;
-    last7Days: number;
-    last30Days: number;
-    daily: { date: string; players: number }[];
-    trackingSince: number;
-    catGame?: { today: CatGameCounts; last7Days: CatGameCounts };
-  };
+  metrics: UsageMetrics;
   feedback: {
     entries: { id: string; authorName: string; message: string; createdAt: number }[];
     total: number;
@@ -27,15 +27,103 @@ type Screen = "checking" | "login" | "dashboard" | "disabled" | "unavailable";
 type AdminProblem = { error?: string; message?: string };
 type AdminResult<T> = { ok: true; data: T; headers: Headers } | { ok: false; status: number; problem: AdminProblem };
 const number = new Intl.NumberFormat("zh-CN");
-const date = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", year: "numeric", month: "long", day: "numeric" });
 const dateTime = new Intl.DateTimeFormat("zh-CN", {
   timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
 });
+const DAY_MS = 86_400_000;
+const BEIJING_OFFSET_MS = 8 * 60 * 60 * 1000;
+const REFRESH_INTERVAL_MS = 30_000;
+const windows = [
+  { label: "近 7 日", days: 7, key: "last7Days" },
+  { label: "近 30 日", days: 30, key: "last30Days" },
+] as const;
 const catGamePhases: { key: keyof CatGameCounts; label: string }[] = [
   { key: "started", label: "开始寻猫" },
   { key: "completed", label: "找到寺猫" },
   { key: "shared", label: "保存或分享" },
 ];
+
+function beijingDate(timestamp: number) {
+  return new Date(timestamp + BEIJING_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+function displayCount(value: number | null | undefined) {
+  return value == null ? "—" : number.format(value);
+}
+
+function WindowCount({ stats, period, timestamp }: { stats?: UsageWindow; period: typeof windows[number]; timestamp: number }) {
+  if (!stats || stats.trackingSince > timestamp) return <span aria-label="尚无统计数据">—</span>;
+  const startOfToday = Math.floor((timestamp + BEIJING_OFFSET_MS) / DAY_MS) * DAY_MS - BEIJING_OFFSET_MS;
+  const periodStart = startOfToday - (period.days - 1) * DAY_MS;
+  const partialStart = stats.trackingSince > periodStart ? beijingDate(stats.trackingSince) : null;
+  return <>
+    <span>{displayCount(stats[period.key])}</span>
+    {partialStart && <small>自 <time dateTime={partialStart}>{partialStart.slice(5).replace("-", "/")}</time> 起</small>}
+  </>;
+}
+
+function UsageStats({ metrics, timestamp }: { metrics: UsageMetrics; timestamp: number }) {
+  const { traffic } = metrics;
+  const playerStart = beijingDate(metrics.trackingSince);
+  const visitorStart = traffic ? beijingDate(traffic.trackingSince) : null;
+  const visitorDays = new Map(traffic?.daily.map(day => [day.date, day.visitors]));
+  const days = metrics.daily.map(day => ({
+    date: day.date,
+    visitors: visitorStart && day.date >= visitorStart ? visitorDays.get(day.date) : undefined,
+    players: day.date >= playerStart ? day.players : undefined,
+  }));
+  const peak = Math.max(1, ...days.flatMap(day => [day.visitors ?? 0, day.players ?? 0]));
+  const todayEntries = [
+    { label: "今日访问浏览器", count: traffic?.today },
+    { label: "今日入寺玩家", count: metrics.today },
+    { label: "当前在线", count: metrics.online },
+  ];
+
+  return <section className="admin-section" aria-labelledby="admin-stats-title">
+    <div className="admin-section-heading">
+      <h2 id="admin-stats-title">访问与入寺</h2>
+      <p className="admin-note">更新于 <time dateTime={new Date(timestamp).toISOString()}>{dateTime.format(timestamp)}</time></p>
+    </div>
+    <dl className="admin-metrics">
+      {todayEntries.map(({ label, count }) => <div key={label}><dt>{label}</dt><dd>{displayCount(count)}</dd></div>)}
+    </dl>
+    <p className="admin-note">访问按浏览器标识去重，入寺按成功进入寺院的玩家去重，在线统计仍连接的玩家。日期以北京时间为准。</p>
+    <table className="admin-periods" aria-label="近期访问与入寺统计">
+      <thead><tr><th scope="col">时间</th><th scope="col">访问浏览器</th><th scope="col">入寺玩家</th></tr></thead>
+      <tbody>{windows.map(period => <tr key={period.key}>
+        <th scope="row">{period.label}</th>
+        <td><WindowCount stats={traffic} period={period} timestamp={timestamp} /></td>
+        <td><WindowCount stats={metrics} period={period} timestamp={timestamp} /></td>
+      </tr>)}</tbody>
+    </table>
+    <div className="admin-section-heading">
+      <h3>近 7 天趋势</h3>
+      <div className="admin-chart-legend" aria-hidden="true">
+        <span data-series="visitors">访问</span><span data-series="players">入寺</span>
+      </div>
+    </div>
+    <ol className="admin-chart" aria-label="近 7 天每日访问与入寺">
+      {days.map(day => {
+        const label = day.date.slice(5).replace("-", "/");
+        const metricsForDay = [
+          { series: "visitors", value: day.visitors },
+          { series: "players", value: day.players },
+        ];
+        const labelForCount = (count: number | undefined) => count === undefined ? "尚无统计数据" : number.format(count);
+        return <li key={day.date} aria-label={`${label}，访问 ${labelForCount(day.visitors)}，入寺 ${labelForCount(day.players)}`}>
+          <div className="admin-chart-pair" aria-hidden="true">
+            {metricsForDay.map(({ series, value }) => <div key={series} data-series={series}>
+              <span className="admin-chart-count">{displayCount(value)}</span>
+              <span className="admin-chart-track" data-missing={value === undefined}><span style={{ height: `${(value ?? 0) / peak * 100}%` }} /></span>
+            </div>)}
+          </div>
+          <time dateTime={day.date}>{label}</time>
+        </li>;
+      })}
+    </ol>
+    <p className="admin-note">{traffic ? `访问自 ${dateTime.format(traffic.trackingSince)} 起记录。` : "访问统计暂不可用。"}入寺自 {dateTime.format(metrics.trackingSince)} 起记录。「—」表示未统计。</p>
+  </section>;
+}
 
 async function adminRequest<T = unknown>(path: string, signal: AbortSignal, body?: Record<string, string>, read = (response: Response): Promise<T> => response.json()): Promise<AdminResult<T>> {
   const timeout = new AbortController();
@@ -67,7 +155,10 @@ export default function TempleAdmin() {
   const [passcode, setPasscode] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [refreshedAt, setRefreshedAt] = useState(0);
+  const [refreshFailed, setRefreshFailed] = useState(false);
   const active = useRef<AbortController | null>(null);
+  const background = useRef<AbortController | null>(null);
   const feedbackHeading = useRef<HTMLHeadingElement>(null);
 
   const handleSessionStatus = useCallback((status: number, problem: AdminProblem) => {
@@ -85,12 +176,15 @@ export default function TempleAdmin() {
       return;
     }
     setDashboard(result.data);
+    setRefreshedAt(result.data.metrics.generatedAt ?? Date.now());
+    setRefreshFailed(false);
     setScreen("dashboard");
     if (focusFeedback) feedbackHeading.current?.focus();
   }, [handleSessionStatus]);
 
   const refresh = useCallback(async (offset = 0, focusFeedback = false) => {
     if (active.current) return;
+    background.current?.abort();
     const controller = new AbortController();
     active.current = controller;
     setBusy(true);
@@ -100,7 +194,7 @@ export default function TempleAdmin() {
     } catch {
       if (!controller.signal.aborted) {
         setScreen(current => current === "dashboard" ? current : "unavailable");
-        setError("暂时无法读取管理数据，请重试。");
+        setRefreshFailed(true);
       }
     } finally {
       if (active.current === controller) {
@@ -118,8 +212,34 @@ export default function TempleAdmin() {
     };
   }, [refresh]);
 
+  const feedbackOffset = dashboard?.feedback.offset ?? 0;
+  useEffect(() => {
+    if (screen !== "dashboard") return;
+    async function updateInBackground() {
+      if (document.visibilityState !== "visible" || active.current || background.current) return;
+      const controller = new AbortController();
+      background.current = controller;
+      try {
+        await loadDashboard(feedbackOffset, controller);
+      } catch {
+        if (!controller.signal.aborted) setRefreshFailed(true);
+      } finally {
+        if (background.current === controller) background.current = null;
+      }
+    }
+    const timer = window.setInterval(updateInBackground, REFRESH_INTERVAL_MS);
+    document.addEventListener("visibilitychange", updateInBackground);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", updateInBackground);
+      background.current?.abort();
+      background.current = null;
+    };
+  }, [screen, feedbackOffset, loadDashboard]);
+
   async function changeSession(action: "login" | "logout") {
     if (active.current || (action === "login" && !passcode.trim())) return;
+    background.current?.abort();
     const controller = new AbortController();
     active.current = controller;
     setBusy(true);
@@ -159,6 +279,7 @@ export default function TempleAdmin() {
 
   async function exportBackup() {
     if (active.current) return;
+    background.current?.abort();
     const controller = new AbortController();
     active.current = controller;
     setBusy(true);
@@ -197,7 +318,10 @@ export default function TempleAdmin() {
         <h1 id="admin-title">云间寺管理</h1>
         {screen === "checking" && <p role="status">正在检查登录状态…</p>}
         {screen === "disabled" && <p role="status">管理员入口尚未配置。</p>}
-        {screen === "unavailable" && <button className="admin-button" type="button" disabled={busy} onClick={() => void refresh()}><RefreshCw size={16} aria-hidden="true" />{busy ? "正在读取…" : "重新读取"}</button>}
+        {screen === "unavailable" && <>
+          {!error && <p className="admin-note" role="status">暂时无法读取管理数据。</p>}
+          <button className="admin-button" type="button" disabled={busy} onClick={() => void refresh()}><RefreshCw size={16} aria-hidden="true" />{busy ? "正在读取…" : "重新读取"}</button>
+        </>}
         {screen === "login" && <form className="admin-login-form" onSubmit={event => { event.preventDefault(); void changeSession("login"); }}>
           <label htmlFor="temple-admin-passcode">管理员登录码</label>
           <input id="temple-admin-passcode" type="password" autoComplete="current-password" autoCapitalize="none" spellCheck={false} dir="ltr" value={passcode} onChange={event => setPasscode(event.target.value)} required disabled={busy} />
@@ -210,15 +334,8 @@ export default function TempleAdmin() {
 
   const { metrics, feedback, trial } = dashboard;
   const { catGame } = metrics;
-  const peak = Math.max(1, ...metrics.daily.map(day => day.players));
   const hasPrevious = feedback.offset > 0;
   const hasNext = feedback.offset + feedback.limit < feedback.total;
-  const playerCounts = [
-    { label: "今日玩家", count: metrics.today },
-    { label: "近 7 日玩家", count: metrics.last7Days },
-    { label: "近 30 日玩家", count: metrics.last30Days },
-    { label: "当前在线", count: metrics.online },
-  ];
 
   return <main className="temple-admin" aria-labelledby="admin-title">
     <div className="admin-shell">
@@ -231,26 +348,10 @@ export default function TempleAdmin() {
         </div>
       </header>
       {error && <p className="admin-error" role="alert">{error}</p>}
-      {trial.temporaryRecords && <p className="admin-storage-note">免费试用实例休眠、重启或重新部署后，留言和统计可能清空。</p>}
+      {refreshFailed && <p className="admin-storage-note" role="status">刷新暂未成功，当前显示上次取得的数据。</p>}
+      {trial.temporaryRecords && <p className="admin-storage-note">免费实例重启或重新部署时可能清空历史统计和留言。可用「导出备份」保存当前记录。</p>}
 
-      <section className="admin-section" aria-labelledby="admin-stats-title">
-        <h2 id="admin-stats-title">入寺统计</h2>
-        <p className="admin-note">按北京时间统计，从 {date.format(metrics.trackingSince)} 起记录。每个时段内同一玩家只计一次。</p>
-        <dl className="admin-metrics">
-          {playerCounts.map(({ label, count }) => <div key={label}><dt>{label}</dt><dd>{number.format(count)}</dd></div>)}
-        </dl>
-        <h3>近 7 天每日玩家</h3>
-        <ol className="admin-chart" aria-label="近 7 天每日玩家">
-          {metrics.daily.map(day => {
-            const dayLabel = day.date.slice(5).replace("-", "/");
-            return <li key={day.date} aria-label={`${dayLabel}，${number.format(day.players)} 人`}>
-              <span className="admin-chart-count">{number.format(day.players)}</span>
-              <span className="admin-chart-track" aria-hidden="true"><span style={{ height: `${day.players / peak * 100}%` }} /></span>
-              <time dateTime={day.date}>{dayLabel}</time>
-            </li>;
-          })}
-        </ol>
-      </section>
+      <UsageStats metrics={metrics} timestamp={refreshedAt} />
 
       {catGame && <section className="admin-section" aria-labelledby="admin-cat-game-title">
         <h2 id="admin-cat-game-title">寻猫试玩</h2>

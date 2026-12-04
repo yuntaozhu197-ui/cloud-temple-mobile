@@ -625,7 +625,10 @@ export function createTempleServer({
       const current = auth.resolve(stream.request);
       if (!current || current.id !== stream.identity.id) { closePresenceFor(stream.identity.id); continue; }
       const visitor = visitors.get(current.id);
-      if (visitor) visitor.lastSeen = timestamp;
+      if (visitor) {
+        visitor.lastSeen = timestamp;
+        admin.recordVisit(current, timestamp);
+      }
       writePresence(stream, "ping", { now: timestamp });
     }
   }
@@ -806,8 +809,15 @@ export function createTempleServer({
         }
         const previousIdentity = auth.resolve(request);
         if (request.method === "GET") {
-          if (previousIdentity) sendJson(response, { authenticated: true, user: previousIdentity });
-          else sendJson(response, { authenticated: false }, 200, requestIdentity(request));
+          const site = request.headers["sec-fetch-site"];
+          const destination = request.headers["sec-fetch-dest"];
+          const openedPage = request.headers["x-temple-open"] === "1" &&
+            (!site || site === "same-origin") && (!destination || destination === "empty") &&
+            request.headers["sec-fetch-mode"] !== "navigate" && sameOrigin(request, publicOrigin);
+          const browser = openedPage || !previousIdentity ? requestIdentity(request) : undefined;
+          if (openedPage) admin.recordBrowser(browser, now());
+          const session = previousIdentity ? { authenticated: true, user: previousIdentity } : { authenticated: false };
+          sendJson(response, session, 200, browser);
           return;
         }
         let body;
@@ -817,6 +827,7 @@ export function createTempleServer({
           return;
         }
         const result = await auth.act(request, body, requestIdentity(request));
+        if (body.action === "enter" && result.identity) admin.recordVisit(result.identity, now());
         if (result.rotateGuest) result.cookies.push(requestIdentity(request, true).cookie);
         if (result.signedOutId) { visitors.delete(result.signedOutId); dirtyMotion.delete(result.signedOutId); roomDirty = true; closePresenceFor(result.signedOutId); }
         if (result.identity && previousIdentity && result.identity.id !== previousIdentity.id) { visitors.delete(previousIdentity.id); dirtyMotion.delete(previousIdentity.id); roomDirty = true; closePresenceFor(previousIdentity.id); }

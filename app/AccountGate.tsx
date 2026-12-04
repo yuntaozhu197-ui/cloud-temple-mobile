@@ -203,6 +203,7 @@ export default function AccountGate({ onAuthenticated, catInvitation = false }: 
       const response = await fetch("/api/auth", {
         credentials: "same-origin",
         cache: "no-store",
+        headers: { "X-Temple-Open": "1" },
         signal: controller.signal,
       });
       const result = await response.json() as AuthResult;
