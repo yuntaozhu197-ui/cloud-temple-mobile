@@ -1,20 +1,22 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
-  ArrowLeft, ArrowRight, BookOpen, ChevronRight, Compass, Flame, Gem, House,
+  ArrowLeft, ArrowRight, BookOpen, Check, ChevronDown, ChevronRight, Compass, Flame, Gem, House,
   Nut, Settings, Sparkles, X,
 } from "lucide-react";
 import {
-  ITEMS, ITEMS_BY_ID, MERCHANTS, MERCHANT_IDS, ODDITY_TITLE, RARITIES, RARITY_IDS, REDEMPTIONS, RESOURCES, RESOURCE_IDS,
+  ITEMS, ITEMS_BY_ID, LEGENDARY_ITEMS, MERCHANTS, MERCHANT_IDS, ODDITY_TITLE, RARITIES, RARITY_IDS,
+  REDEMPTIONS, RESOURCES, RESOURCE_IDS, ULTRA_ODDITY,
   type Item, type MerchantId, type Rarity, type ResourceId,
 } from "./oddities/catalog";
 import {
-  merchantDialogue, odditiesStorageKey, quoteRates, QUOTE_TIER_NAMES, readOdditiesSave, transactOddities,
+  merchantDialogue, odditiesStorageKey, quoteRates, QUOTE_TIER_NAMES, readOdditiesSave, transactOddities, ultraOddityProgress,
   type OdditiesSave,
 } from "./oddities/engine";
 import { OdditiesBackdrop, OdditiesMerchantArt, OdditiesArtifactArt } from "./oddities/OdditiesArt";
 import OddityItemArt from "./oddities/OddityItemArt";
 import OddityOpening from "./oddities/Opening";
+import { UltraOddityArt, UltraOddityReveal } from "./oddities/UltraOddity";
 import "./oddities/oddities.css";
 
 const TABS = [
@@ -27,6 +29,7 @@ type Tab = typeof TABS[number]["id"];
 type Sheet =
   | { kind: "quote"; merchant: MerchantId; dialogue: string }
   | { kind: "item" | "redeem"; itemId: string }
+  | { kind: "ultra" }
   | { kind: "settings" | "reset" | "reset-final" };
 type Action = Parameters<typeof transactOddities>[1];
 type Event = Awaited<ReturnType<typeof transactOddities>>["event"];
@@ -41,6 +44,8 @@ const ERROR_TEXT: Record<ErrorReason, string> = {
   "no-extra": "只有多余的奇物才能回收。",
   "not-redeemable": "这件奇物暂时不能兑换。",
   "no-pending": "收藏已经收好了。",
+  "ultra-locked": "集齐六件传说奇物后，即可开启六合归云灯。",
+  "ultra-claimed": "六合归云灯已收入图鉴。",
 };
 const ART_BY_RESOURCE = { pinecone: Nut, incense: Flame, shard: Gem };
 
@@ -104,6 +109,43 @@ function CollectionTile({ item, unlocked, count, onSelect }: { item: Item; unloc
   return unlocked
     ? <button className="odd-item-tile" type="button" data-rarity={item.rarity} onClick={onSelect}>{children}</button>
     : <div className="odd-item-tile is-locked" data-rarity={item.rarity}>{children}</div>;
+}
+
+function UltraCollection({ progress, unlocked, hasPending, busy, onOpen }: {
+  progress: ReturnType<typeof ultraOddityProgress>;
+  unlocked: ReadonlySet<string>;
+  hasPending: boolean;
+  busy: boolean;
+  onOpen: () => void;
+}) {
+  const { collected, total, eligible, claimed } = progress;
+  return <section className="odd-ultra-collection" data-unlocked={eligible} aria-labelledby="odd-ultra-title">
+    <div className="odd-ultra-figure" aria-hidden="true"><UltraOddityArt locked={!eligible} /></div>
+    <div className="odd-ultra-copy">
+      <span className="odd-ultra-album-quality">{ULTRA_ODDITY.rarityName}{claimed && " · 已收录"}</span>
+      <h3 id="odd-ultra-title">{ULTRA_ODDITY.name}</h3>
+      <p>{claimed ? ULTRA_ODDITY.description : "集齐三位商人的传说奇物即可解锁。"}</p>
+      <div className="odd-ultra-progress">
+        <progress value={collected} max={total} aria-label="传说奇物收集进度" />
+        <span aria-hidden="true">{collected}/{total}</span>
+      </div>
+    </div>
+    <details className="odd-ultra-list">
+      <summary>查看传说收集清单 <ChevronDown size={15} aria-hidden="true" /></summary>
+      <ul>
+        {LEGENDARY_ITEMS.map(item => {
+          const found = unlocked.has(item.id);
+          return <li key={item.id} data-found={found}>
+            <span className="odd-ultra-list-mark" role="img" aria-label={found ? "已收集" : "待收集"}>{found && <Check size={12} aria-hidden="true" />}</span>
+            <span>{item.name}<small>{MERCHANTS[item.merchant].name}</small></span>
+          </li>;
+        })}
+      </ul>
+    </details>
+    {eligible && <button type="button" className="odd-button odd-button-primary odd-ultra-action" onClick={onOpen} disabled={busy}>
+      <Sparkles size={17} aria-hidden="true" />{claimed ? "重看出场动画" : hasPending ? "先领取待开启的奇物" : "开启六合归云灯"}
+    </button>}
+  </section>;
 }
 
 function OfferSheet({ save, merchantId, dialogue, busy, onExchange, onCancel }: {
@@ -175,6 +217,7 @@ export default function TempleOddities({ playerId, onClose }: { playerId: string
   const scroll = useRef<HTMLDivElement>(null);
   const restoreFocus = useRef<HTMLElement | null>(null);
   const visibleReceipt = receiptOpen ? save.pending : null;
+  const ultra = ultraOddityProgress(save);
   const hasSheet = Boolean(sheet || visibleReceipt);
   const sheetKey = visibleReceipt?.id ?? sheet?.kind ?? "";
 
@@ -191,7 +234,11 @@ export default function TempleOddities({ playerId, onClose }: { playerId: string
   useEffect(() => {
     if (hasSheet) dialog.current?.focus({ preventScroll: true });
     else if (restoreFocus.current?.isConnected) restoreFocus.current.focus({ preventScroll: true });
-    else shell.current?.querySelector<HTMLElement>(".oddities-return")?.focus({ preventScroll: true });
+    else {
+      const fallback = shell.current?.querySelector<HTMLElement>(".odd-ultra-action")
+        ?? shell.current?.querySelector<HTMLElement>(".oddities-return");
+      fallback?.focus({ preventScroll: true });
+    }
   }, [hasSheet, sheetKey]);
 
   useEffect(() => { scroll.current?.scrollTo(0, 0); }, [tab]);
@@ -217,6 +264,14 @@ export default function TempleOddities({ playerId, onClose }: { playerId: string
     setSheet(null);
     setDialogNotice("");
     setReceiptOpen(true);
+  }
+
+  function openUltra() {
+    if (save.pending && !ultra.claimed) {
+      openReceipt();
+      return;
+    }
+    openSheet({ kind: "ultra" });
   }
 
   function selectMerchant(merchant: MerchantId) {
@@ -251,14 +306,15 @@ export default function TempleOddities({ playerId, onClose }: { playerId: string
     }
     if (event.key !== "Tab") return;
     const boundary = hasSheet ? dialog.current : shell.current;
-    const focusables = boundary?.querySelectorAll<HTMLElement>("button:not(:disabled), select:not(:disabled), a[href]");
+    const focusables = boundary?.querySelectorAll<HTMLElement>("button:not(:disabled), select:not(:disabled), a[href], summary");
     if (!focusables?.length) return;
     const first = focusables[0];
     const last = focusables[focusables.length - 1];
-    if (event.shiftKey && (document.activeElement === first || document.activeElement === boundary)) {
+    const outside = !boundary?.contains(document.activeElement);
+    if (event.shiftKey && (outside || document.activeElement === first || document.activeElement === boundary)) {
       event.preventDefault();
       last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
+    } else if (!event.shiftKey && (outside || document.activeElement === last)) {
       event.preventDefault();
       first.focus();
     }
@@ -328,7 +384,20 @@ export default function TempleOddities({ playerId, onClose }: { playerId: string
     if (event?.type === "collected") {
       setReceiptOpen(false);
       setJustPaid(null);
-      setNotice("奇物已收入收藏。");
+      if (event.ultraUnlocked) {
+        setTab("catalog");
+        setSheet({ kind: "ultra" });
+      } else {
+        setNotice("奇物已收入收藏。");
+      }
+    }
+  }
+
+  async function claimUltra() {
+    const event = await run({ type: "claim-ultra" });
+    if (event?.type === "ultra-claimed") {
+      setTab("catalog");
+      dialog.current?.focus({ preventScroll: true });
     }
   }
 
@@ -364,6 +433,7 @@ export default function TempleOddities({ playerId, onClose }: { playerId: string
 
   const cards = ITEMS.filter(item => (merchantFilter === "all" || item.merchant === merchantFilter) && (rarityFilter === "all" || item.rarity === rarityFilter));
   const unlocked = new Set(save.unlocked);
+  const collectionCount = unlocked.size + Number(ultra.claimed);
   const selectedItem = sheet && "itemId" in sheet ? ITEMS_BY_ID[sheet.itemId] : undefined;
   const openingResource = visibleReceipt ? MERCHANTS[visibleReceipt.merchant].resource : null;
   let title = "";
@@ -371,6 +441,11 @@ export default function TempleOddities({ playerId, onClose }: { playerId: string
   if (visibleReceipt) {
     title = "开启奇物";
     sheetBody = <OddityOpening key={visibleReceipt.id} merchantId={visibleReceipt.merchant} receipt={visibleReceipt} onCollect={collect} />;
+  } else if (sheet?.kind === "ultra") {
+    title = ULTRA_ODDITY.name;
+    sheetBody = ultra.eligible
+      ? <UltraOddityReveal claimed={ultra.claimed} busy={busy} onCollect={claimUltra} />
+      : <p>集齐六件传说奇物即可解锁。</p>;
   } else if (sheet?.kind === "quote") {
     const { merchant, dialogue } = sheet;
     title = MERCHANTS[merchant].name;
@@ -423,6 +498,8 @@ export default function TempleOddities({ playerId, onClose }: { playerId: string
       <div className="odd-view" data-tab={tab} ref={scroll}>
         {notice && <p className="odd-notice" role="status">{notice}</p>}
         {save.pending && !receiptOpen && <button className="odd-pending" type="button" onClick={openReceipt}><Sparkles size={17} aria-hidden="true" />查看待领取的奇物<ChevronRight size={17} aria-hidden="true" /></button>}
+        {!save.pending && !notice && tab !== "catalog" && ultra.eligible && !ultra.claimed &&
+          <button className="odd-pending" type="button" onClick={openUltra}><Sparkles size={17} aria-hidden="true" />六合归云灯可以开启了<ChevronRight size={17} aria-hidden="true" /></button>}
 
         {tab === "courtyard" && <section className="odd-courtyard" aria-label="寺庙庭院">
           <OdditiesBackdrop />
@@ -453,10 +530,11 @@ export default function TempleOddities({ playerId, onClose }: { playerId: string
         {tab === "catalog" && <section className="odd-view-content" aria-labelledby="odd-catalog-title">
           <header className="odd-section-heading">
             <h2 id="odd-catalog-title">奇物收藏册</h2>
-            <p>已收集 <strong>{unlocked.size}/{ITEMS.length}</strong></p>
+            <p>已收集 <strong>{collectionCount}/{ITEMS.length + 1}</strong></p>
           </header>
-          <progress className="odd-progress" value={unlocked.size} max={ITEMS.length} aria-label="奇物图鉴收集进度" />
+          <progress className="odd-progress" value={collectionCount} max={ITEMS.length + 1} aria-label="奇物图鉴收集进度" />
           {MERCHANT_IDS.filter(id => save.achievements.includes(`merchant:${id}`)).map(id => <p className="odd-achievement" key={id}><Sparkles size={15} aria-hidden="true" />已集齐{MERCHANTS[id].name}的收藏</p>)}
+          <UltraCollection progress={ultra} unlocked={unlocked} hasPending={Boolean(save.pending)} busy={busy} onOpen={openUltra} />
           <div className="odd-filters">
             <label>动物
               <select value={merchantFilter} onChange={event => setMerchantFilter(event.currentTarget.value as MerchantId | "all")}>

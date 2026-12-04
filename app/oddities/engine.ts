@@ -1,4 +1,4 @@
-import { ITEMS, ITEMS_BY_ID, MERCHANT_IDS, MERCHANTS, RARITIES, RARITY_IDS, REDEMPTIONS, RESOURCE_IDS, RESOURCES, type Item, type MerchantId, type Milestone, type Rarity, type ResourceId } from "./catalog";
+import { ITEMS, ITEMS_BY_ID, LEGENDARY_ITEMS, MERCHANT_IDS, MERCHANTS, RARITIES, RARITY_IDS, REDEMPTIONS, RESOURCE_IDS, RESOURCES, type Item, type MerchantId, type Milestone, type Rarity, type ResourceId } from "./catalog";
 
 export type QuoteTier = "ordinary" | "standard" | "high";
 export type Quote = { id: string; cost: number; tier: QuoteTier };
@@ -27,21 +27,24 @@ export type OdditiesSave = {
   glow: number;
   achievements: string[];
   pending: Receipt | null;
+  ultraClaimed: boolean;
 };
 
 export type OdditiesAction =
   | { type: "exchange"; merchant: MerchantId; quoteId: string }
   | { type: "collect"; receiptId: string }
+  | { type: "claim-ultra" }
   | { type: "explore" }
   | { type: "recycle"; itemId: string }
   | { type: "redeem"; itemId: string }
   | { type: "reset" };
 
-type ErrorReason = "pending" | "stale-quote" | "insufficient" | "unknown-item" | "no-extra" | "not-redeemable" | "no-pending";
+type ErrorReason = "pending" | "stale-quote" | "insufficient" | "unknown-item" | "no-extra" | "not-redeemable" | "no-pending" | "ultra-locked" | "ultra-claimed";
 
 export type OdditiesEvent =
   | { type: "exchanged"; receipt: Receipt }
-  | { type: "collected" }
+  | { type: "collected"; ultraUnlocked: boolean }
+  | { type: "ultra-claimed" }
   | { type: "explored"; resource: ResourceId; amount: number; text: string }
   | { type: "recycled"; itemId: string; glow: number }
   | { type: "redeemed"; itemId: string; isNew: boolean; completedCollection: boolean }
@@ -57,7 +60,7 @@ export const TRADE_MILESTONES = [5, 15, 30] as const;
 
 export const QUOTE_TIER_NAMES: Record<QuoteTier, string> = { ordinary: "普通", standard: "标准", high: "高价" };
 
-const RARITY_WEIGHTS: Record<QuoteTier, Distribution> = {
+const ORIGINAL_RARITY_WEIGHTS: Record<QuoteTier, Distribution> = {
   ordinary: { common: 65, rare: 25, precious: 8, legendary: 2 },
   standard: { common: 60, rare: 28, precious: 10, legendary: 2 },
   high: { common: 55, rare: 30, precious: 12, legendary: 3 },
@@ -73,18 +76,23 @@ function quoteTier(cost: number): QuoteTier {
 }
 
 function quoteWeights(cost: number, pity: boolean): Distribution {
-  const weights = RARITY_WEIGHTS[quoteTier(cost)];
-  return pity ? { ...weights, common: 0 } : weights;
+  const original = ORIGINAL_RARITY_WEIGHTS[quoteTier(cost)];
+  // Keep the original denominator for each mode so the real drop rates triple, including pity.
+  const total = pity ? 100 - original.common : 100;
+  const precious = original.precious * 3;
+  const legendary = original.legendary * 3;
+  const remaining = total - precious - legendary;
+  const common = pity ? 0 : remaining * original.common / (original.common + original.rare);
+  return { common, rare: remaining - common, precious, legendary };
 }
 
 export function quoteRates(cost: number, pity = false): Distribution {
   const weights = quoteWeights(cost, pity);
-  if (!pity) return { ...weights };
-  const total = 100 - RARITY_WEIGHTS[quoteTier(cost)].common;
+  const total = RARITY_IDS.reduce((sum, rarity) => sum + weights[rarity], 0);
+  const common = Math.round(weights.common / total * 10_000);
   const precious = Math.round(weights.precious / total * 10_000);
   const legendary = Math.round(weights.legendary / total * 10_000);
-  // Assign the display's rounding remainder to the largest probability.
-  return { common: 0, rare: (10_000 - precious - legendary) / 100, precious: precious / 100, legendary: legendary / 100 };
+  return { common: common / 100, rare: (10_000 - common - precious - legendary) / 100, precious: precious / 100, legendary: legendary / 100 };
 }
 
 function randomUnit(random: Random) {
@@ -109,7 +117,7 @@ export function createOdditiesSave(random: Random = Math.random, epoch = 0): Odd
   return {
     version: 1, epoch, resources: { ...STARTING_RESOURCES }, inventory: {}, unlocked: [],
     merchants: { squirrel: progress("squirrel"), koi: progress("koi"), tit: progress("tit") },
-    glow: 0, achievements: [], pending: null,
+    glow: 0, achievements: [], pending: null, ultraClaimed: false,
   };
 }
 
@@ -139,6 +147,13 @@ function count(value: unknown, fallback = 0) {
 
 function unlockedCollection(merchant: MerchantId, unlocked: readonly string[]) {
   return ITEMS.every(item => item.merchant !== merchant || unlocked.includes(item.id));
+}
+
+export function ultraOddityProgress(save: Pick<OdditiesSave, "unlocked" | "ultraClaimed">) {
+  const collected = LEGENDARY_ITEMS.filter(item => save.unlocked.includes(item.id)).length;
+  const total = LEGENDARY_ITEMS.length;
+  const eligible = collected === total;
+  return { collected, total, eligible, claimed: eligible && save.ultraClaimed };
 }
 
 function receiptDialogue(merchant: MerchantId, rarity: Rarity, milestone: Milestone | null) {
@@ -206,7 +221,8 @@ export function normalizeOdditiesSave(value: unknown, defaults = createOdditiesS
   }
   if (unlocked.length === ITEMS.length) achievements.push("all:collection");
 
-  const normalized: OdditiesSave = { version: 1, epoch, resources, inventory, unlocked, merchants, glow: count(saved.glow), achievements, pending: null };
+  const ultraClaimed = ultraOddityProgress({ unlocked, ultraClaimed: saved.ultraClaimed === true }).claimed;
+  const normalized: OdditiesSave = { version: 1, epoch, resources, inventory, unlocked, merchants, glow: count(saved.glow), achievements, pending: null, ultraClaimed };
   normalized.pending = restoreReceipt(saved.pending, normalized);
   return normalized;
 }
@@ -319,8 +335,11 @@ function redeem(save: OdditiesSave, itemId: string): Result {
 export function applyOdditiesAction(save: OdditiesSave, action: OdditiesAction, random: Random = Math.random): Result {
   if (action.type === "reset") return { save: createOdditiesSave(random, save.epoch + 1), event: { type: "reset" } };
   if (action.type === "collect") {
-    if (save.pending?.id !== action.receiptId) return error(save, "no-pending");
-    return { save: { ...save, pending: null }, event: { type: "collected" } };
+    const receipt = save.pending;
+    if (!receipt || receipt.id !== action.receiptId) return error(save, "no-pending");
+    const progress = ultraOddityProgress(save);
+    const ultraUnlocked = receipt.isNew && receipt.rarity === "legendary" && progress.eligible && !progress.claimed;
+    return { save: { ...save, pending: null }, event: { type: "collected", ultraUnlocked } };
   }
   if (save.pending) return error(save, "pending");
 
@@ -329,6 +348,12 @@ export function applyOdditiesAction(save: OdditiesSave, action: OdditiesAction, 
     case "explore": return explore(save, random);
     case "recycle": return recycle(save, action.itemId);
     case "redeem": return redeem(save, action.itemId);
+    case "claim-ultra": {
+      const progress = ultraOddityProgress(save);
+      if (!progress.eligible) return error(save, "ultra-locked");
+      if (progress.claimed) return error(save, "ultra-claimed");
+      return { save: { ...save, ultraClaimed: true }, event: { type: "ultra-claimed" } };
+    }
   }
 }
 

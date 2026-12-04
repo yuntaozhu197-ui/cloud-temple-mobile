@@ -26,7 +26,7 @@
 .oddities-overlay :where(button, select) { font: inherit; color: inherit; }
 .oddities-overlay button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .oddities-overlay button:disabled { cursor: default; opacity: .57; }
-.oddities-overlay :is(button, select, a):focus-visible { outline: 2px solid #904c37; outline-offset: 3px; }
+.oddities-overlay :is(button, select, a, summary):focus-visible { outline: 2px solid #904c37; outline-offset: 3px; }
 .oddities-overlay :is(button, select) svg { flex-shrink: 0; }
 
 .oddities-shell {
@@ -375,6 +375,109 @@
   font-size: 14px;
 }
 
+.odd-ultra-collection {
+  display: grid;
+  grid-template-columns: clamp(72px, 24vw, 124px) minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 12px;
+  margin: 15px 0;
+  padding: clamp(8px, 2.5vw, 14px);
+  border: 1px solid #b69c68;
+  border-radius: 14px;
+  background: linear-gradient(115deg, #f3ebd6 4%, #fff8e7 65%);
+}
+
+.odd-ultra-collection[data-unlocked="true"] {
+  border-color: #a7874d;
+  background: linear-gradient(115deg, #ede5c8, #fff8e7 69%);
+  box-shadow: 0 4px 16px #47391d17;
+}
+
+.odd-ultra-figure {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: 1px solid #b6ae82;
+  border-radius: 9px;
+  background: radial-gradient(ellipse at 50% 50%, #4d6756, #223d36 76%);
+}
+
+.odd-ultra-figure > :is(svg, canvas) { display: block; width: 100%; height: 100%; object-fit: contain; }
+.odd-ultra-copy { display: grid; align-content: center; gap: 3px; min-width: 0; }
+.odd-ultra-album-quality { color: #78521f; font-size: 12px; font-weight: 850; }
+.odd-ultra-copy h3 { font-size: clamp(19px, 5vw, 25px); font-weight: 850; line-height: 1.15; text-wrap: pretty; }
+.odd-ultra-copy p { color: #4a5a50; font-size: 13px; line-height: 1.5; text-wrap: pretty; }
+.odd-ultra-progress {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  max-width: 340px;
+  color: #60491f;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.odd-ultra-progress progress { width: 100%; height: 6px; border: 0; border-radius: 6px; background: #ddd2b2; }
+.odd-ultra-progress progress::-webkit-progress-bar { border-radius: 6px; background: #ddd2b2; }
+.odd-ultra-progress progress::-webkit-progress-value { border-radius: 6px; background: #947136; }
+.odd-ultra-progress progress::-moz-progress-bar { border-radius: 6px; background: #947136; }
+.odd-ultra-list {
+  grid-column: 1 / -1;
+  border-top: 1px solid #d7c9a9;
+}
+.odd-ultra-list summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 44px;
+  padding: 2px 4px;
+  border-radius: 5px;
+  color: #315247;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 800;
+  list-style: none;
+  touch-action: manipulation;
+}
+.odd-ultra-list summary::-webkit-details-marker { display: none; }
+.odd-ultra-list[open] summary svg { transform: rotate(180deg); }
+.odd-ultra-list ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  margin: 0 0 5px;
+  padding: 0;
+  list-style: none;
+}
+.odd-ultra-list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 5px;
+  padding: 5px;
+  border: 1px solid #e1d6bf;
+  border-radius: 6px;
+  background: #efe6d1;
+  color: #625a46;
+  font-size: 12px;
+  line-height: 1.35;
+}
+.odd-ultra-list li[data-found="true"] { border-color: #b8c1a5; background: #e6e8d3; color: #355347; }
+.odd-ultra-list small { display: block; margin-top: 2px; font-size: 10px; }
+.odd-ultra-list-mark {
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  margin-top: 1px;
+  border: 1px solid #a9a086;
+  border-radius: 4px;
+}
+.odd-ultra-list [data-found="true"] .odd-ultra-list-mark { border-color: #557962; background: #406451; color: #fdf8df; }
+.odd-ultra-action { grid-column: 1 / -1; justify-self: stretch; }
+
 .odd-filters { display: flex; align-items: end; gap: 8px; margin: 12px 0; }
 .odd-filters label { display: grid; flex: 1; min-width: 0; max-width: 180px; gap: 4px; color: var(--odd-muted); font-size: 13px; }
 .odd-filters select {
@@ -574,6 +677,8 @@ button.odd-item-tile:hover { border-color: #a79064; box-shadow: 0 6px 12px #624c
   .odd-balance-text strong { font-size: 18px; }
   .odd-explore { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
   .odd-catalog-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .odd-ultra-list ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .odd-ultra-action { justify-self: end; }
   .odd-shop-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px; }
   .odd-shop-card { grid-template-columns: 73px minmax(0, 1fr) auto; gap: 12px; padding: 8px 10px; }
   .odd-shop-art { width: 73px; height: 65px; }

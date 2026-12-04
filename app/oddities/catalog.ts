@@ -151,6 +151,15 @@ export const ITEMS: Item[] = MERCHANT_IDS.flatMap(merchant =>
   })),
 );
 
+export const LEGENDARY_ITEMS = ITEMS.filter(item => item.rarity === "legendary");
+
+export const ULTRA_ODDITY = {
+  id: "sixfold-cloud-lantern",
+  name: "六合归云灯",
+  rarityName: "超稀有",
+  description: "六件传说奇物的微光汇入玉瓣，合成一盏山风吹不灭的云灯。",
+} as const;
+
 const itemIndex: Record<string, Item> = Object.create(null);
 for (const item of ITEMS) itemIndex[item.id] = item;
 export const ITEMS_BY_ID: Readonly<Record<string, Item | undefined>> = itemIndex;
