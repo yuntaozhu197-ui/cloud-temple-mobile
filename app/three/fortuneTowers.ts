@@ -1,4 +1,7 @@
 import * as THREE from "three";
+import { TEMPLE_LAYOUT } from "../templeLayout";
+import { SHRINES } from "../shrines";
+import { TEMPLE_INTERACTIONS } from "../templeInteractions";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { TempleRoom } from "./detachedHalls";
 import { createArchitecturalTextures, createBracketArmGeometry } from "./architecturalMaterials";
@@ -205,17 +208,10 @@ export function createFortuneTowers() {
     rooms.push({ name, minX: x - width / 2 + 0.4, maxX: x + width / 2 - 0.4, minZ: back + 0.4, maxZ: front - 0.4, roofs: roofs.children as THREE.Mesh[], roofDetails: [details], elevation: 0 });
   }
 
-  pavilion("财神庙", 43, 15, 14, 10, 6.7, true);
-  pavilion("钟楼", 44, -33.3, 7.6, 7.2, 7.0, false);
-  pavilion("鼓楼", 20, -32, 7.6, 7.2, 7.0, false);
-  box(0, 0.018, -24.2, 45, 0.036, 1.7, stone);
-  box(20, 0.018, -26.5, 2.2, 0.036, 4.8, stone);
-  for (const x of [-16, 16]) box(x, 0.018, -18.5, 2.0, 0.036, 12, stone);
-  box(44, 0.018, -23.7, 7.6, 0.036, 11.4, stone);
-  box(44, 0.018, -10, 2.2, 0.036, 14, stone);
-  box(29, 0.018, 22, 30, 0.036, 1.8, stone);
-  box(43, 0.018, 22, 14, 0.036, 4, stone);
-  box(35, 0.018, 11.5, 1.2, 0.036, 22, stone);
+  const { caishen, bellTower, drumTower } = TEMPLE_LAYOUT;
+  pavilion("财神庙", caishen.x, caishen.z, 14, 10, 6.7, true);
+  pavilion("钟楼", bellTower.x, bellTower.z, 7.6, 7.2, 7.0, false);
+  pavilion("鼓楼", drumTower.x, drumTower.z, 7.6, 7.2, 7.0, false);
 
   // A seated official-style figure carries a sycee, with crown, beard and layered robe.
   const fortuneStatueStart = staticGroup.children.length;
@@ -267,8 +263,9 @@ export function createFortuneTowers() {
   }
   block(0, -33, 3.3, 3.4);
   block(0, -29, 0.95, 0.85);
-  staticGroup.children.slice(fortuneStatueStart).forEach(object => { object.position.x += 43; object.position.z += 46; });
-  colliders.slice(fortuneColliderStart).forEach(box => { box.minX += 43; box.maxX += 43; box.minZ += 46; box.maxZ += 46; });
+  const statueOffsetZ = caishen.z + 31;
+  staticGroup.children.slice(fortuneStatueStart).forEach(object => { object.position.x += caishen.x; object.position.z += statueOffsetZ; });
+  colliders.slice(fortuneColliderStart).forEach(box => { box.minX += caishen.x; box.maxX += caishen.x; box.minZ += statueOffsetZ; box.maxZ += statueOffsetZ; });
 
   const bell = new THREE.Group();
   bell.name = "钟楼铜钟";
@@ -283,20 +280,22 @@ export function createFortuneTowers() {
     oval(Math.sin(angle) * 0.61, 0.1, Math.cos(angle) * 0.61, 0.045, 0.07, 0.045, gold, bell);
   }
   batch(bell);
-  bell.position.set(44, 4.65, -33.3);
+  bell.position.set(bellTower.x, 4.65, bellTower.z);
   group.add(bell);
-  cylinder(44, 5.93, -33.3, 0.055, 0.055, 1.0, darkWood);
+  cylinder(bellTower.x, 5.93, bellTower.z, 0.055, 0.055, 1.0, darkWood);
   const striker = new THREE.Group();
   striker.name = "钟楼撞木";
   cylinder(0, 0, 0, 0.14, 0.18, 1.75, darkWood, striker).rotation.x = Math.PI / 2;
   batch(striker);
-  striker.position.set(44, 4.1, -31.95);
+  const strikerRestZ = bellTower.z + 1.35;
+  striker.position.set(bellTower.x, 4.1, strikerRestZ);
   group.add(striker);
-  for (const z of [-32.55, -31.45]) curve([[44, 5.7, z], [44, 4.1, z]], 0.018, gold);
-  curve([[44, 4.1, -31.45], [44, 2.9, -30.4], [44, .93, -30.4]], .018, gold);
-  const bellRopeHandle = meshes(new THREE.TorusGeometry(.1, .018, 5, 16), darkWood, 44, .91, -30.4, group);
+  for (const z of [.75, 1.85].map(offset => bellTower.z + offset)) curve([[bellTower.x, 5.7, z], [bellTower.x, 4.1, z]], 0.018, gold);
+  const ropeZ = bellTower.z + 2.9;
+  curve([[bellTower.x, 4.1, bellTower.z + 1.85], [bellTower.x, 2.9, ropeZ], [bellTower.x, .93, ropeZ]], .018, gold);
+  const bellRopeHandle = meshes(new THREE.TorusGeometry(.1, .018, 5, 16), darkWood, bellTower.x, .91, ropeZ, group);
   bellRopeHandle.name = "钟楼拉绳握环";
-  block(44, -33.3, 2.4, 2.8);
+  block(bellTower.x, bellTower.z, 2.4, 2.8);
 
   const drum = new THREE.Group();
   drum.name = "鼓楼大鼓";
@@ -311,14 +310,14 @@ export function createFortuneTowers() {
     }
   }
   batch(drum);
-  drum.position.set(20, 1.2, -32);
+  drum.position.set(drumTower.x, 1.2, drumTower.z);
   group.add(drum);
   for (const side of [-1, 1]) {
-    box(20 + side * 0.72, .32, -32, 0.23, .64, 1.8, darkWood).rotation.z = side * 0.08;
-    box(20 + side * 0.72, .62, -32, 0.48, .18, 1.65, gold);
+    box(drumTower.x + side * 0.72, .32, drumTower.z, 0.23, .64, 1.8, darkWood).rotation.z = side * 0.08;
+    box(drumTower.x + side * 0.72, .62, drumTower.z, 0.48, .18, 1.65, gold);
   }
-  box(20, .12, -32, 2.5, .2, 1.65, darkWood);
-  block(20, -32, 2.8, 2.4);
+  box(drumTower.x, .12, drumTower.z, 2.5, .2, 1.65, darkWood);
+  block(drumTower.x, drumTower.z, 2.8, 2.4);
   const mallets = new THREE.Group();
   mallets.name = "鼓楼双槌";
   for (const side of [-1, 1]) {
@@ -327,7 +326,7 @@ export function createFortuneTowers() {
     oval(side * 0.5, 0.34, 0.28, 0.085, 0.1, 0.1, darkWood, mallets);
   }
   batch(mallets);
-  mallets.position.set(20, 1, -31.1);
+  mallets.position.set(drumTower.x, 1, drumTower.z + .9);
   group.add(mallets);
   const waveMaterial = new THREE.MeshBasicMaterial({ color: "#e7cc8a", transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
   materials.add(waveMaterial);
@@ -350,7 +349,7 @@ export function createFortuneTowers() {
     const drumAge = now - drumAt;
     const bellSwing = bellAge < 12 ? Math.sin(bellAge * 5.2) * Math.exp(-bellAge * 0.45) : 0;
     bell.rotation.z = bellSwing * 0.09;
-    striker.position.z = -31.95 - (bellAge < 1.1 ? Math.sin(Math.min(1, bellAge / 0.65) * Math.PI) * 0.39 : 0);
+    striker.position.z = strikerRestZ - (bellAge < 1.1 ? Math.sin(Math.min(1, bellAge / 0.65) * Math.PI) * 0.39 : 0);
     const drumHit = drumAge < 2.4 ? Math.sin(drumAge * 17) * Math.exp(-drumAge * 2.5) : 0;
     mallets.visible = drumAge >= 1.2;
     bellRopeHandle.position.y = .91 - (bellAge >= 0 && bellAge < .7 ? Math.sin(bellAge / .7 * Math.PI) * .1 : 0);
@@ -363,7 +362,8 @@ export function createFortuneTowers() {
       waveMaterial.opacity = Math.max(0, 1 - age / 8) * 0.24;
       for (let index = 0; index < 6; index++) {
         const phase = (age * 0.65 + index / 3) % 2;
-        transform.position.set(recentBell ? 44 : 20, recentBell ? 4.25 : 1.2, recentBell ? -32.5 : -31.2);
+        const tower = recentBell ? bellTower : drumTower;
+        transform.position.set(tower.x, recentBell ? 4.25 : 1.2, tower.z + .8);
         transform.rotation.set(0, 0, 0);
         transform.scale.setScalar(1 + phase * 0.7);
         transform.updateMatrix();
@@ -380,14 +380,14 @@ export function createFortuneTowers() {
     colliders,
     rooms,
     landmarks: [
-      { name: "财神庙", x: 43, z: 18 },
-      { name: "钟楼", x: 44, z: -29.8 },
-      { name: "鼓楼", x: 20, z: -28.5 },
+      { name: "财神庙", x: SHRINES.caishen.x, z: SHRINES.caishen.z },
+      { name: "钟楼", x: bellTower.x, z: bellTower.z + 3.5 },
+      { name: "鼓楼", x: drumTower.x, z: drumTower.z + 3.5 },
     ],
     interactions: [
-      { kind: "incenseCaishen" as const, label: "♧ 财神敬香", x: 43, y: 1.2, z: 18 },
-      { kind: "towerBell" as const, label: "♩ 钟楼鸣钟", x: 44, y: 1.4, z: -29.8 },
-      { kind: "drum" as const, label: "♬ 鼓楼击鼓", x: 20, y: 1.4, z: -28.5 },
+      { kind: "incenseCaishen" as const, label: "♧ 财神敬香", x: SHRINES.caishen.x, y: 1.2, z: SHRINES.caishen.z },
+      { kind: "towerBell" as const, label: "♩ 钟楼鸣钟", x: TEMPLE_INTERACTIONS.towerBell.x, y: 1.4, z: TEMPLE_INTERACTIONS.towerBell.z },
+      { kind: "drum" as const, label: "♬ 鼓楼击鼓", x: drumTower.x, y: 1.4, z: drumTower.z + 3.5 },
     ],
     interact(kind: TowerAction) {
       if (disposed) return;

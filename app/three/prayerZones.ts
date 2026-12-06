@@ -316,11 +316,7 @@ export function createPrayerZones(paperArt?: Pick<ReturnType<typeof createPaperT
     }
   }
 
-  // The southern garden paths continue to connect the wishing platform and lamp tower.
-  box(20, 0.012, 32.5, 40, 0.024, 1.9, stone);
-  box(0, 0.012, 29.5, 2.1, 0.024, 16, stone);
-  box(40, 0.012, 34.5, 2.1, 0.024, 5.5, stone);
-  const towerX = 40, towerZ = 28;
+  const { x: towerX, z: towerZ } = TEMPLE_LAYOUT.lampTower;
   cylinder(towerX, 0.1, towerZ, 3.1, 3.3, 0.2, stone, 8);
   cylinder(towerX, 0.3, towerZ, 2.65, 2.85, 0.3, gold, 8);
   for (let story = 0; story < 4; story++) {
@@ -418,12 +414,12 @@ export function createPrayerZones(paperArt?: Pick<ReturnType<typeof createPaperT
     landmarks: [
       { name: "观音殿 · 平安祈愿", x: TEMPLE_LAYOUT.guanyin.x, z: TEMPLE_LAYOUT.guanyin.z + 2 },
       { name: "文殊殿 · 学业祈愿", x: TEMPLE_LAYOUT.wenshu.x, z: TEMPLE_LAYOUT.wenshu.z + 2 },
-      { name: "长明灯塔", x: 40, z: 32.5 },
+      { name: "长明灯塔", x: towerX, z: towerZ + 4.5 },
     ],
     interactions: [
       { kind: "incenseGuanyin" as const, label: "♧ 观音菩萨敬香", x: TEMPLE_LAYOUT.guanyin.x, y: 1.1, z: TEMPLE_LAYOUT.guanyin.z + 2 },
       { kind: "incenseWenshu" as const, label: "♧ 文殊菩萨敬香", x: TEMPLE_LAYOUT.wenshu.x, y: 1.1, z: TEMPLE_LAYOUT.wenshu.z + 2 },
-      { kind: "longLamp" as const, label: "✺ 长明灯许愿", x: 40, y: 1.1, z: 32.5 },
+      { kind: "longLamp" as const, label: "✺ 长明灯许愿", x: towerX, y: 1.1, z: towerZ + 4.5 },
     ],
     light() {
       if (disposed) return;

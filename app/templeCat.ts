@@ -1,3 +1,5 @@
+import { TEMPLE_LAYOUT } from "./templeLayout";
+
 export const TEMPLE_CAT_TITLE = "寺猫偷走了住持的金铃";
 export const CAT_HIDEOUTS = ["bamboo", "eaves", "stones", "pond", "library", "martial"] as const;
 export type CatHideout = typeof CAT_HIDEOUTS[number];
@@ -23,7 +25,8 @@ export const TEMPLE_CAT_PLACES = {
     detail: "留在竹竿外面，顺着靠庭院的竹林边缘走，留意石路旁的地面。",
   },
   eaves: {
-    x: 18, z: 2.5, guide: { x: 18, z: 7.2 }, label: "钟亭檐下", landmark: "钟亭",
+    x: TEMPLE_LAYOUT.bellPavilion.x, z: TEMPLE_LAYOUT.bellPavilion.z + 2.5,
+    guide: { x: TEMPLE_LAYOUT.bellPavilion.x, z: TEMPLE_LAYOUT.bellPavilion.z + 7.2 }, label: "钟亭檐下", landmark: "钟亭",
     clue: "明明没人敲钟，屋檐下却响了一声铃。",
     direction: "在地图导航选「钟亭」，去庭院东侧那座有四根柱子的小亭。",
     detail: "从花园朝小亭走，查看靠花园这一侧的台阶前。",
@@ -41,10 +44,11 @@ export const TEMPLE_CAT_PLACES = {
     detail: "在靠塔林的一侧朝圆池走，查看西南转角的石沿外侧。",
   },
   library: {
-    x: 12.5, z: -29.3, guide: { x: 17.3, z: -30.7 }, label: "藏经阁东侧小径", landmark: "藏经阁",
+    x: TEMPLE_LAYOUT.library.x + 12.5, z: TEMPLE_LAYOUT.library.z + 2.9,
+    guide: { x: TEMPLE_LAYOUT.library.x + 17.3, z: TEMPLE_LAYOUT.library.z + 1.5 }, label: "藏经阁东侧小径", landmark: "藏经阁",
     clue: "经书的纸香从大殿后方飘来。",
     direction: "在地图导航选「藏经阁」，到大雄宝殿背后，再绕到藏经阁右边。",
-    detail: "走在藏经阁东墙外的窄路上，朝正门台阶那一端靠近。",
+    detail: "沿藏经阁东墙外的空地走，朝正门台阶那一端靠近。",
   },
   martial: {
     x: 33, z: 15, guide: { x: 28.3, z: 15 }, label: "习武广场东角", landmark: "习武广场",

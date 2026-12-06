@@ -8,6 +8,7 @@ import { getTempleSchedule } from "./templeSchedule";
 import type { NpcResidentId } from "./npcResidents";
 import { findNpcEncounter } from "./npcEncounters";
 import { TEMPLE_INTERACTIONS, isTempleInteraction, type TempleInteractionKind } from "./templeInteractions";
+import { TEMPLE_BOUNDS, TEMPLE_LAYOUT } from "./templeLayout";
 import type { PondSpecies } from "./pondGame";
 import type { AbbotSnapshot } from "./abbotQuest";
 import type { AbbotAccessoryId, AbbotOutfit } from "../abbot-accessories.mjs";
@@ -117,7 +118,6 @@ type MonkInstance = {
 
 const remoteColors = [0x96a78d, 0xb39274, 0x8ba7a0, 0xbd9c83, 0xaca17d];
 // Keep a monk-radius clearance inside every wall, including the open mountain gate.
-const TEMPLE_BOUNDS = { minX: -51.5, maxX: 51.5, minZ: -39.5, maxZ: 39.5 };
 const CAT_GUIDE_REVEAL_RADIUS = 8;
 const CAT_GUIDE_STEPS = 5;
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
@@ -195,7 +195,7 @@ export default function TempleWorld(props: WorldProps) {
         const scene = new T.Scene();
         scene.background = new T.Color(0xc9dacf);
         scene.fog = new T.Fog(0xc9dacf, 120, 360);
-        const camera = new T.PerspectiveCamera(42, 1, 0.1, 650);
+        const camera = new T.PerspectiveCamera(42, 1, 0.1, 1100);
         let mobile = host.clientWidth < 640;
         let yaw = 0.18;
         let cameraRadius = mobile ? 7.8 : 10;
@@ -218,10 +218,10 @@ export default function TempleWorld(props: WorldProps) {
         sunlight.target.position.set(0, 0, -2);
         sunlight.castShadow = true;
         sunlight.shadow.mapSize.set(mobile ? 1024 : 1536, mobile ? 1024 : 1536);
-        sunlight.shadow.camera.left = -62;
-        sunlight.shadow.camera.right = 62;
-        sunlight.shadow.camera.top = 52;
-        sunlight.shadow.camera.bottom = -52;
+        sunlight.shadow.camera.left = -84;
+        sunlight.shadow.camera.right = 84;
+        sunlight.shadow.camera.top = 73;
+        sunlight.shadow.camera.bottom = -73;
         sunlight.shadow.camera.near = 0.5;
         sunlight.shadow.camera.far = 200;
         sunlight.shadow.bias = -0.00025;
@@ -580,7 +580,7 @@ export default function TempleWorld(props: WorldProps) {
         let lessonActive = false;
         const touchPoints = new Map<number, { x: number; y: number }>();
         let pinchDistance = 0;
-        function changeZoom(amount: number) { zoomScale = clamp(zoomScale * amount, 0.3, 4.5); }
+        function changeZoom(amount: number) { zoomScale = clamp(zoomScale * amount, 0.2, 6.5); }
         zoomView.current = changeZoom;
         let currentPlace = "静心庭院";
         let actualSeated: boolean | undefined;
@@ -701,6 +701,11 @@ export default function TempleWorld(props: WorldProps) {
           catPawOutline.instanceMatrix.needsUpdate = catPaws.instanceMatrix.needsUpdate = true;
         }
 
+        const spacing = .6;
+        const columns = Math.floor((TEMPLE_BOUNDS.maxX - TEMPLE_BOUNDS.minX) / spacing) + 1;
+        const rows = Math.floor((TEMPLE_BOUNDS.maxZ - TEMPLE_BOUNDS.minZ) / spacing) + 1;
+        let walkableGrid: Uint8Array | undefined;
+
         function pathTo(requestedX: number, requestedZ: number) {
           let target = {
             x: clamp(requestedX, TEMPLE_BOUNDS.minX, TEMPLE_BOUNDS.maxX),
@@ -720,14 +725,22 @@ export default function TempleWorld(props: WorldProps) {
           }
           if (clearLine(origin.x, origin.z, target.x, target.z)) return [target];
 
-          // A small navigation grid routes taps around the hall, pond, and trees.
-          const size = 175;
-          const spacing = 0.6;
-          const half = 52.2;
-          const position = (index: number) => ({ x: (index % size) * spacing - half, z: Math.floor(index / size) * spacing - half });
-          const indexOf = (x: number, z: number) => clamp(Math.round((z + half) / spacing), 0, size - 1) * size + clamp(Math.round((x + half) / spacing), 0, size - 1);
-          const walkable = new Uint8Array(size * size);
-          for (let index = 0; index < walkable.length; index++) { const point = position(index); walkable[index] = blocked(point.x, point.z) ? 0 : 1; }
+          // The buildings and paths are fixed, so reuse the grid on subsequent trips.
+          const position = (index: number) => ({
+            x: (index % columns) * spacing + TEMPLE_BOUNDS.minX,
+            z: Math.floor(index / columns) * spacing + TEMPLE_BOUNDS.minZ,
+          });
+          const indexOf = (x: number, z: number) =>
+            clamp(Math.round((z - TEMPLE_BOUNDS.minZ) / spacing), 0, rows - 1) * columns
+            + clamp(Math.round((x - TEMPLE_BOUNDS.minX) / spacing), 0, columns - 1);
+          if (!walkableGrid) {
+            walkableGrid = new Uint8Array(columns * rows);
+            for (let index = 0; index < walkableGrid.length; index++) {
+              const point = position(index);
+              walkableGrid[index] = blocked(point.x, point.z) ? 0 : 1;
+            }
+          }
+          const walkable = walkableGrid;
           const nearest = (x: number, z: number) => {
             const initial = indexOf(x, z);
             if (walkable[initial]) return initial;
@@ -744,11 +757,11 @@ export default function TempleWorld(props: WorldProps) {
           const start = nearest(origin.x, origin.z);
           const goal = nearest(target.x, target.z);
           if (start < 0 || goal < 0) return [];
-          const costs = new Float32Array(size * size).fill(Infinity);
-          const scores = new Float32Array(size * size).fill(Infinity);
-          const previous = new Int32Array(size * size).fill(-1);
-          const closed = new Uint8Array(size * size);
-          const queued = new Uint8Array(size * size);
+          const costs = new Float32Array(walkable.length).fill(Infinity);
+          const scores = new Float32Array(walkable.length).fill(Infinity);
+          const previous = new Int32Array(walkable.length).fill(-1);
+          const closed = new Uint8Array(walkable.length);
+          const queued = new Uint8Array(walkable.length);
           const open = [start];
           costs[start] = 0;
           scores[start] = Math.hypot(position(start).x - target.x, position(start).z - target.z);
@@ -775,14 +788,14 @@ export default function TempleWorld(props: WorldProps) {
               return smooth;
             }
             closed[current] = 1;
-            const column = current % size;
-            const row = Math.floor(current / size);
+            const column = current % columns;
+            const row = Math.floor(current / columns);
             for (let dz = -1; dz <= 1; dz++) {
               for (let dx = -1; dx <= 1; dx++) {
-                if ((!dx && !dz) || column + dx < 0 || column + dx >= size || row + dz < 0 || row + dz >= size) continue;
-                const neighbor = current + dx + dz * size;
+                if ((!dx && !dz) || column + dx < 0 || column + dx >= columns || row + dz < 0 || row + dz >= rows) continue;
+                const neighbor = current + dx + dz * columns;
                 if (closed[neighbor] || !walkable[neighbor]) continue;
-                if (dx && dz && (!walkable[current + dx] || !walkable[current + dz * size])) continue;
+                if (dx && dz && (!walkable[current + dx] || !walkable[current + dz * columns])) continue;
                 const cost = costs[current] + (dx && dz ? Math.SQRT2 : 1) * spacing;
                 if (cost >= costs[neighbor]) continue;
                 previous[neighbor] = current;
@@ -795,6 +808,9 @@ export default function TempleWorld(props: WorldProps) {
           }
           return [];
         }
+
+        const lampTower = TEMPLE_LAYOUT.lampTower;
+        const lampApproachZ = lampTower.z + 4.5;
 
         function leaveSeat() {
           if (latest.current.seat !== null && !releasedSeat) {
@@ -1273,7 +1289,7 @@ export default function TempleWorld(props: WorldProps) {
               approachingIncense = false;
               incensePrayerUntil = 0;
               lampPrayerUntil = 0;
-              walkTo(40, 32.5);
+              walkTo(lampTower.x, lampApproachZ);
               approachingLamp = true;
             }
           }
@@ -1581,7 +1597,7 @@ export default function TempleWorld(props: WorldProps) {
             world.interact("martial");
             state.onMartialStage?.("begin");
           }
-          if (approachingLamp && route.length === 0 && Math.hypot(position.x - 40, position.z - 32.5) < 0.6 && !dialogOpen) {
+          if (approachingLamp && route.length === 0 && Math.hypot(position.x - lampTower.x, position.z - lampApproachZ) < 0.6 && !dialogOpen) {
             approachingLamp = false;
             lampPrayerStart = time;
             lampPrayerUntil = time + 24;
@@ -1735,7 +1751,15 @@ export default function TempleWorld(props: WorldProps) {
           const nextCameraMode = cinematicView || firstPersonBow ? "third" : state.cameraMode ?? "third";
           const cameraChanged = nextCameraMode !== cameraMode || ritualView !== ritualCameraActive;
           ritualCameraActive = ritualView;
-          const fieldOfView = firstPerson ? clamp(64 * Math.sqrt(zoomScale), 34, 92) : martialView ? 48 : cinematicView || activeRoom ? 42 : mapMode ? 40 : 36;
+          const indoorZoom = clamp(zoomScale, .65, 1.35);
+          let fieldOfView = mapMode ? 40 : 36;
+          if (firstPerson) fieldOfView = clamp(64 * Math.sqrt(zoomScale), 28, 104);
+          else if (martialView) fieldOfView = 48;
+          else if (cinematicView) fieldOfView = 42;
+          else if (activeRoom) {
+            // Widen the lens indoors after the camera reaches the wall-safe travel limit.
+            fieldOfView = mapMode || firstPersonBow ? 42 : clamp(42 * (zoomScale / indoorZoom) ** .3, 30, 68);
+          }
           if (cameraChanged || camera.fov !== fieldOfView) {
             cameraMode = nextCameraMode;
             camera.fov = fieldOfView;
@@ -1753,7 +1777,7 @@ export default function TempleWorld(props: WorldProps) {
             const overview = clamp((zoomScale - 1.55) / 1.65, 0, 1);
             const overviewWidth = 1 + overview * (clamp(0.9 / camera.aspect, 1, 2.4) - 1);
             const mapHeight = (mobile ? 17.5 : 21.5) * zoomScale * (1 + overview * 0.95) * overviewWidth;
-            const frontage = visibleCat ? 0 : 2.8 * (1 - overview);
+            const frontage = visibleCat ? 0 : 2.8 * Math.min(1, zoomScale) * (1 - overview);
             cameraTarget.copy(mapFocus);
             cameraTarget.z -= frontage;
             camera.position.set(mapFocus.x, mapFocus.y + mapHeight, cameraTarget.z + mapHeight * 0.92);
@@ -1783,8 +1807,8 @@ export default function TempleWorld(props: WorldProps) {
             else if (practiceView) cameraLook.set(position.x, floorHeight + 0.65, position.z);
             else if (interactionView || incensePrayer) cameraLook.set(position.x + Math.sin(actor.group.rotation.y) * .35, floorHeight + .9, position.z + Math.cos(actor.group.rotation.y) * .35);
             else if (fishView) cameraLook.set(position.x + (sceneAction?.kind === "fish" ? 0.5 : -0.5), floorHeight + 0.6, position.z);
-            else if (lampPrayer) cameraLook.set(40, 3.8, 28);
-            else cameraLook.set(position.x, floorHeight + (indoors ? 0.95 : 0.8), position.z - (indoors ? 0.2 : 0.8));
+            else if (lampPrayer) cameraLook.set(lampTower.x, 3.8, lampTower.z);
+            else cameraLook.set(position.x, floorHeight + (indoors ? 0.95 : 0.8), position.z - (indoors ? 0.2 : 0.8 * Math.min(1, zoomScale)));
             if (cameraChanged) cameraTarget.copy(cameraLook);
             else cameraTarget.lerp(cameraLook, 1 - Math.exp(-dt * 4));
             if (abbotConversation) {
@@ -1822,13 +1846,13 @@ export default function TempleWorld(props: WorldProps) {
             } else if (lampPrayer) {
               const lampZoom = clamp(zoomScale, 0.95, 1.35);
               const lampDistance = 32 * Math.max(1, 0.5 / camera.aspect) * lampZoom;
-              cameraGoal.set(40, 8 * lampZoom, 28 + lampDistance);
+              cameraGoal.set(lampTower.x, 8 * lampZoom, lampTower.z + lampDistance);
             } else if (firstPersonBow) {
               const heading = actor.group.rotation.y;
-              const distance = 4.8 * zoomScale;
-              cameraGoal.set(position.x - Math.sin(heading) * distance, floorHeight + 2.4 * zoomScale, position.z - Math.cos(heading) * distance);
+              const bowZoom = clamp(zoomScale, .3, 4.5);
+              const distance = 4.8 * bowZoom;
+              cameraGoal.set(position.x - Math.sin(heading) * distance, floorHeight + 2.4 * bowZoom, position.z - Math.cos(heading) * distance);
             } else if (activeRoom) {
-              const indoorZoom = clamp(zoomScale, 0.65, 1.35);
               for (const turn of [0, Math.PI / 3, -Math.PI / 3, Math.PI * 2 / 3, -Math.PI * 2 / 3, Math.PI]) {
                 cameraGoal.set(clamp(position.x + Math.sin(yaw + turn) * 5.2 * indoorZoom, activeRoom.minX + 0.4, activeRoom.maxX - 0.4), floorHeight + 2.6 * indoorZoom, clamp(position.z + Math.cos(yaw + turn) * 5.2 * indoorZoom, activeRoom.minZ + 0.4, activeRoom.maxZ - 0.4));
                 if (!blocked(cameraGoal.x, cameraGoal.z) && Math.hypot(cameraGoal.x - position.x, cameraGoal.z - position.z) > 1.8) break;
@@ -1845,7 +1869,7 @@ export default function TempleWorld(props: WorldProps) {
                 cinematicFocus[0].set(position.x, floorHeight + (seated ? .65 : .95), position.z);
                 cinematicFocus[1].copy(cameraLook);
                 if (conversationPartner) cinematicFocus[1].set(conversationPartner.x, world.floorHeightAt(conversationPartner.x, conversationPartner.z) + 1.1, conversationPartner.z);
-                else if (lampPrayer) cinematicFocus[1].set(40, 3.8, 30.4);
+                else if (lampPrayer) cinematicFocus[1].set(lampTower.x, 3.8, lampTower.z + 2.4);
                 cinematicFocus[2].set(position.x, floorHeight + (martialView ? 2.7 : seated ? .95 : 1.35), position.z);
                 cinematicFocus[3].set(position.x + Math.sin(actor.group.rotation.y) * .55, floorHeight + (fishView ? .65 : seated ? .65 : 1.05), position.z + Math.cos(actor.group.rotation.y) * .55);
                 if (abbotConversation) {

@@ -16,7 +16,8 @@ import { createNpcMonks } from './npcMonks';
 import { createAltarAtmosphere } from './altarAtmosphere';
 import { TEMPLE_SEATS } from '../templeSeats';
 import type { NpcResidentId } from '../npcResidents';
-import { TEMPLE_LAYOUT } from '../templeLayout';
+import { TEMPLE_BOUNDS, TEMPLE_LAYOUT } from '../templeLayout';
+import { TEMPLE_INTERACTIONS } from '../templeInteractions';
 import type { PondSpecies } from '../pondGame';
 
 type Collider = { minX: number; maxX: number; minZ: number; maxZ: number };
@@ -243,8 +244,10 @@ export function createTempleEnvironment(scene: THREE.Scene): {
   }
 
   // This broad, uninterrupted plane is also the tap-to-walk raycast target.
+  const plateauX = TEMPLE_BOUNDS.maxX + .5;
+  const plateauZ = TEMPLE_BOUNDS.maxZ + .5;
   const groundMaterial = material('#afb38d', { side: THREE.DoubleSide, map: paper.ground ?? null });
-  const ground = mesh(new THREE.PlaneGeometry(108, 84), groundMaterial, 0, 0, 0);
+  const ground = mesh(new THREE.PlaneGeometry(plateauX * 2 + 4, plateauZ * 2 + 4), groundMaterial, 0, 0, 0);
   ground.rotation.x = -Math.PI / 2;
   ground.name = '可行走地面';
   ground.castShadow = false;
@@ -256,21 +259,40 @@ export function createTempleEnvironment(scene: THREE.Scene): {
   box(0, .015, 11, 26.10, .025, 22.10, palette.stoneLight);
   box(0, .020, 11, 26, .028, 22, courtyardTiles).name = '中央庭院石铺地面';
   box(0, .022, -12, 26, .045, 20, courtyardTiles).name = '大殿石铺地面';
-  for (const x of [-15.8, 15.8]) box(x, 0.018, -10, 1.4, 0.035, 29, palette.path);
-  box(-22, 0.018, 0, 44, 0.035, 1.8, palette.path);
-  box(TEMPLE_LAYOUT.guanyin.x, 0.018, -4.5, 2.2, 0.035, 9, palette.path);
-  box(17.5, 0.018, 0, 35, 0.035, 1.8, palette.path);
-  box(30, 0.018, -2.5, 2.2, 0.035, 5, palette.path);
-  box(42, 0.018, -10, 2.2, 0.035, 4, palette.path);
-  box(38.5, 0.018, -8, 7, 0.035, 1.8, palette.path);
-  box(39, 0.018, 7.5, 8, 0.035, 1.8, palette.path);
-  box(17, 0.018, -5.5, 3.5, 0.035, 1.4, palette.path);
-  box(-7.6, 0.018, 0.7, 5.6, 0.035, 1.35, palette.path);
-  box(0, 0.014, 16.5, 4.6, 0.028, 12.4, palette.path);
-  box(13, 0.018, 7, 9, 0.035, 1.35, palette.path);
-  box(16, 0.018, 5.4, 1.35, 0.035, 4.5, palette.path);
-  box(-16, 0.018, -0.7, 5.5, 0.035, 1.35, palette.path);
-  box(-18.2, 0.018, -2.5, 1.35, 0.035, 5.5, palette.path);
+  const { guanyin, wenshu, caishen, library, cloudHall, drumTower, bellTower, lampTower, meditation, bellPavilion } = TEMPLE_LAYOUT;
+  function walk(name: string, width: number, points: [number, number][]) {
+    for (let i = 1; i < points.length; i++) {
+      const [ax, az] = points[i - 1], [bx, bz] = points[i];
+      const length = Math.hypot(bx - ax, bz - az);
+      const strip = box((ax + bx) / 2, .016 + i * .0002, (az + bz) / 2, width, .026, length + width * .45, palette.path);
+      strip.rotation.y = Math.atan2(bx - ax, bz - az);
+      strip.name = name;
+    }
+  }
+
+  // Leave a full forecourt at each door and lay the routes around the sides of the buildings.
+  const forecourts = [
+    { name: '藏经阁前院', x: library.x, z: library.z + 8.2, width: 16, depth: 6.4 },
+    { name: '观云阁前院', x: cloudHall.x, z: cloudHall.z + 13.3, width: 15, depth: 6.8 },
+    { name: '观音殿前院', x: guanyin.x, z: guanyin.z + 8.6, width: 12.5, depth: 6.0 },
+    { name: '文殊殿前院', x: wenshu.x, z: wenshu.z + 8.6, width: 11.5, depth: 6.0 },
+    { name: '财神庙前院', x: caishen.x, z: caishen.z + 9.5, width: 15, depth: 7.0 },
+    { name: '鼓楼前院', x: drumTower.x, z: drumTower.z + 8.2, width: 8.2, depth: 6.8 },
+    { name: '钟楼前院', x: bellTower.x, z: bellTower.z + 8.2, width: 8.2, depth: 6.8 },
+  ];
+  for (const court of forecourts) {
+    box(court.x, .020, court.z, court.width + .18, .03, court.depth + .18, pathBacking);
+    box(court.x, .027, court.z, court.width, .031, court.depth, courtyardTiles).name = court.name;
+  }
+  walk('大殿两侧回廊石路', 2.65, [[-12.6, 1.1], [-18.5, .3], [-18.5, -31.5], [-15, -34.8], [15, -34.8], [18.5, -31.5], [18.5, .3], [12.6, 1.1]]);
+  walk('西院望松小径', 2.3, [[-18.5, -16], [-28, -16], [guanyin.x, -18.4], [-53, -18.4], [drumTower.x, -23], [drumTower.x, drumTower.z + 5]]);
+  walk('禅院与放生池石径', 2.2, [[-18.5, .3], [-25, -.8], [-40.6, -.8], [-40.6, 6.8], [meditation.x, 6.8], [-48.7, 10.8], [-48.7, 17]]);
+  walk('放生池接庭院', 2.1, [[-12.7, 7.7], [-22.5, 7.7]]);
+  walk('观云阁至钟楼', 2.35, [[18.5, -31.5], [24, -25.7], [cloudHall.x, -25.7], [49, -25.7], [bellTower.x, -31.6], [bellTower.x, bellTower.z + 4]]);
+  walk('东院莲桥石路', 2.4, [[12.75, 5], [18.5, 5], [23, -.4], [bellPavilion.x, -6.8], [41.8, -6.8], [48.3, -4.7], [wenshu.x, -4.7], [66.2, -4.4]]);
+  walk('东山游廊', 2.4, [[bellTower.x, -31.6], [66.2, -24.2], [66.2, 24.5], [63.5, 30.5], [caishen.x, 30.5], [53, 36], [52.4, 45.5], [lampTower.x, 45.5]]);
+  walk('习武广场石径', 2.0, [[12.8, 9.1], [19.3, 9.1], [22.7, 12]]);
+  walk('南坡灯园石路', 2.6, [[0, 23], [0, 34], [7.9, 34], [15, 42.6], [22.0, 45.5], [lampTower.x, 45.5]]);
   for (const x of [-12, 12]) box(x, 0.047, -12, 0.22, 0.045, 19.4, palette.woodDark);
   for (const z of [-21.5, -2.5]) box(0, 0.047, z, 24, 0.045, 0.22, palette.woodDark);
   box(0, .035, 10.8, 2.72, .018, 21.6, centerLane);
@@ -283,11 +305,11 @@ export function createTempleEnvironment(scene: THREE.Scene): {
     box(x, 0.14, z, width + 0.12, 0.28, depth + 0.1, palette.stone);
     collider(x, z, width, depth);
   }
-  wall(-52, 0, 0.42, 80);
-  wall(52, 0, 0.42, 80);
-  wall(0, -40, 104, 0.42);
-  wall(-27.25, 40, 49.5, 0.42);
-  wall(27.25, 40, 49.5, 0.42);
+  for (const side of [-1, 1]) {
+    wall(side * plateauX, 0, .42, plateauZ * 2);
+    wall(side * (plateauX + 2.5) / 2, plateauZ, plateauX - 2.5, .42);
+  }
+  wall(0, -plateauZ, plateauX * 2, .42);
 
   const mainRoofDetails: THREE.Group[] = [];
   function roof(centerX: number, centerZ: number, width: number, depth: number, baseY: number, rise: number) {
@@ -585,6 +607,15 @@ export function createTempleEnvironment(scene: THREE.Scene): {
   tree(21.5, -12.5, 1.3, 0);
   tree(-10.6, 4.2, 0.93, 1);
   tree(11.1, 5.3, 0.92, 0);
+  // Plant islands at the edges of the open courts, leaving the stone routes fully visible.
+  for (const [index, [x, z, size]] of [
+    [-53, -28, 1.33], [-63, -28, 1.16], [-54, -35, 1.24], [-27, -25, 1.36],
+    [-23.5, -42, 1.43], [-16.2, -46, 1.25], [15.4, -43, 1.31], [21, -44, 1.09],
+    [48.5, -40, 1.24], [52, -34, 1.22], [66.7, -34.8, 1.32], [48.4, -17.8, 1.30],
+    [-52, 3.6, 1.40], [-56, 7.4, 1.32], [-47, -7.6, 1.40], [-43, -9, 1.09],
+    [50.5, 3.9, 1.35], [54, 5.7, 1.13], [62.0, 9.8, 1.37], [46, 13.9, 1.15],
+    [35.5, 39.2, 1.15], [33.2, 37, 1.38], [48.0, 37.3, 1.25], [48.2, 47.7, 1.1],
+  ].entries()) tree(x, z, size, index % 4);
 
   // West bamboo grove, with separate stalks and branches that remain fully 3D.
   for (let i = 0; i < 17; i++) {
@@ -688,8 +719,9 @@ export function createTempleEnvironment(scene: THREE.Scene): {
   striker.rotation.z = Math.PI / 2;
   let bellStarted = -Infinity;
 
-  world.children.slice(bellObjectsStart).forEach(object => { object.position.z += 8; });
-  colliders.slice(bellCollidersStart).forEach(box => { box.minZ += 8; box.maxZ += 8; });
+  const bellShift = { x: bellPavilion.x - 18, z: bellPavilion.z + 8 };
+  world.children.slice(bellObjectsStart).forEach(object => { object.position.x += bellShift.x; object.position.z += bellShift.z; });
+  colliders.slice(bellCollidersStart).forEach(box => { box.minX += bellShift.x; box.maxX += bellShift.x; box.minZ += bellShift.z; box.maxZ += bellShift.z; });
 
   // An individually lit lotus lamp gives the quieter side aisle a small ritual of its own.
   cylinder(8.8, 0.16, -16.4, 0.52, 0.62, 0.32, palette.stone, world, 16);
@@ -769,8 +801,9 @@ export function createTempleEnvironment(scene: THREE.Scene): {
   tree(-20.5, -10.5, 1.25, 2);
   tree(-20.5, -1, 1.2, 0);
 
-  world.children.slice(pavilionObjectsStart).forEach(object => { object.position.z += 17; });
-  colliders.slice(pavilionCollidersStart).forEach(box => { box.minZ += 17; box.maxZ += 17; });
+  const pavilionShift = { x: meditation.x + 18.2, z: meditation.z + 7 };
+  world.children.slice(pavilionObjectsStart).forEach(object => { object.position.x += pavilionShift.x; object.position.z += pavilionShift.z; });
+  colliders.slice(pavilionCollidersStart).forEach(box => { box.minX += pavilionShift.x; box.maxX += pavilionShift.x; box.minZ += pavilionShift.z; box.maxZ += pavilionShift.z; });
 
   const terraceObjectsStart = world.children.length;
   const terraceCollidersStart = colliders.length;
@@ -883,13 +916,13 @@ export function createTempleEnvironment(scene: THREE.Scene): {
       ...skyLanterns.landmarks,
       { name: '大雄宝殿', x: 0, z: -13.8 },
       { name: '藏经阁', x: TEMPLE_LAYOUT.library.x, z: TEMPLE_LAYOUT.library.z + 2.5 },
-      { name: '观云阁', x: 30, z: -16 },
+      { name: '观云阁', x: TEMPLE_INTERACTIONS.breathe.x, z: TEMPLE_INTERACTIONS.breathe.z },
       { name: '莲池', x: 5.8, z: 2 },
       { name: '竹林', x: -8.4, z: 0.7 },
-      { name: '钟亭', x: 18, z: 2.5 },
+      { name: '钟亭', x: bellPavilion.x, z: bellPavilion.z + 2.5 },
       { name: '山门', x: 0, z: 21.5 },
       { name: '花园', x: 16, z: 5 },
-      { name: '禅修院', x: -18.2, z: 12 },
+      { name: '禅修院', x: meditation.x, z: meditation.z + 2 },
       { name: '祈愿台', x: 42, z: -12 },
       { name: '观音莲座', x: -7.7, z: -15.8 },
       { name: '莲灯', x: 8.8, z: -15.5 },
@@ -903,12 +936,12 @@ export function createTempleEnvironment(scene: THREE.Scene): {
       { kind: 'incense', label: '♧ 如来敬香', x: 0, y: 1.3, z: -13.8 },
       { kind: 'flower', label: '✿ 供花', x: 16, y: 0.7, z: 5 },
       { kind: 'ritual', label: '✦ 做法事', x: 42, y: 0.9, z: -12 },
-      { kind: 'bell', label: '♩ 鸣钟', x: 18, y: 1.2, z: 2.5 },
+      { kind: 'bell', label: '♩ 鸣钟', x: bellPavilion.x, y: 1.2, z: bellPavilion.z + 2.5 },
       { kind: 'fish', label: '◌ 喂锦鲤', x: 6, y: 0.7, z: 2 },
       { kind: 'mural', label: '✧ 赏壁画', x: -11.2, y: 1.3, z: -10 },
       { kind: 'lamp', label: '✺ 点莲灯', x: 8.8, y: 1.3, z: -15.5 },
       { kind: 'sutra', label: '▤ 藏经阁诵读', x: TEMPLE_LAYOUT.library.x, y: 1.7, z: TEMPLE_LAYOUT.library.z + 2.5 },
-      { kind: 'breathe', label: '☁ 观云调息', x: 30, y: 1.7, z: -16 },
+      { kind: 'breathe', label: '☁ 观云调息', x: TEMPLE_INTERACTIONS.breathe.x, y: 1.7, z: TEMPLE_INTERACTIONS.breathe.z },
     ],
     offerFlowers() {
       altarFlowers.visible = true;
@@ -975,7 +1008,7 @@ export function createTempleEnvironment(scene: THREE.Scene): {
       const bellAge = (now - bellStarted) / 1000;
       const bellSwing = bellAge < 8 ? Math.sin(bellAge * 7) * Math.exp(-bellAge * 0.32) : 0;
       bell.rotation.z = bellSwing * 0.23 + Math.sin(t * 0.45) * 0.012;
-      striker.position.z = 1.05 - Math.max(0, bellSwing) * 0.48;
+      striker.position.z = bellPavilion.z + 1.05 - Math.max(0, bellSwing) * 0.48;
       const lampLit = now < lampUntil;
       lampFlame.visible = lampLit;
       lampPetals.emissiveIntensity = lampLit ? 0.85 + Math.sin(t * 2.5) * 0.1 : 0.07;

@@ -38,20 +38,21 @@ const appearances = [
 export function createNpcMonks(floorHeightAt: (x: number, z: number) => number, colliders: Collider[]) {
   const group = new THREE.Group();
   group.name = "寺院常住小和尚 · 场景人物";
+  const { cloudHall, bellTower, drumTower, caishen, lampTower } = TEMPLE_LAYOUT;
   const routes: Route[] = [
     { from: [-4.5, -10.5], to: [-4.5, -10.5], action: "salute", heading: Math.PI, speed: .12 },
     { from: [4.5, -10.5], to: [4.5, -10.5], action: "salute", heading: Math.PI, speed: .13 },
     { from: [TEMPLE_LAYOUT.library.x, TEMPLE_LAYOUT.library.z + 1.3], to: [TEMPLE_LAYOUT.library.x, TEMPLE_LAYOUT.library.z + 1.3], action: "chantSit", heading: Math.PI, speed: .12 },
-    { from: [30, -12], to: [30, -12], action: "salute", heading: Math.PI, speed: .12 },
+    { from: [cloudHall.x + 2.8, cloudHall.z + 5.3], to: [cloudHall.x + 2.8, cloudHall.z + 5.3], action: "salute", heading: Math.PI, speed: .12 },
     { from: [TEMPLE_LAYOUT.guanyin.x - 2, TEMPLE_LAYOUT.guanyin.z + 2.5], to: [TEMPLE_LAYOUT.guanyin.x - 2, TEMPLE_LAYOUT.guanyin.z + 4], action: "idle", heading: 0, speed: .19 },
     { from: [TEMPLE_LAYOUT.wenshu.x + 2, TEMPLE_LAYOUT.wenshu.z + 2.5], to: [TEMPLE_LAYOUT.wenshu.x + 2, TEMPLE_LAYOUT.wenshu.z + 4], action: "idle", heading: 0, speed: .16 },
     { from: [-33, 1], to: [-37, 1], action: "idle", heading: -Math.PI / 2, speed: .14 },
-    { from: [44, -22], to: [44, -19], action: "idle", heading: 0, speed: .15 },
+    { from: [bellTower.x + 2.6, bellTower.z + 7], to: [bellTower.x + 2.6, bellTower.z + 10], action: "idle", heading: 0, speed: .15 },
     { from: [-19.3, 4.5], to: [-19.3, 6.5], action: "idle", heading: 0, speed: .14 },
-    { from: [16.7, -27.8], to: [16.7, -25.2], action: "idle", heading: 0, speed: .16 },
+    { from: [drumTower.x - 2.6, drumTower.z + 6], to: [drumTower.x - 2.6, drumTower.z + 9], action: "idle", heading: 0, speed: .16 },
     { from: [32.3, 12], to: [32.3, 15], action: "idle", heading: Math.PI, speed: .18 },
-    { from: [37, 22], to: [37, 24.5], action: "idle", heading: 0, speed: .13 },
-    { from: [45.4, 31.5], to: [45.4, 34.5], action: "idle", heading: 0, speed: .12 },
+    { from: [caishen.x - 5.7, caishen.z + 7], to: [caishen.x - 5.7, caishen.z + 10.4], action: "idle", heading: 0, speed: .13 },
+    { from: [lampTower.x + 5.5, lampTower.z + 2.9], to: [lampTower.x + 5.5, lampTower.z + 5.5], action: "idle", heading: 0, speed: .12 },
     { from: [-34, 22], to: [-34, 25], action: "idle", heading: Math.PI, speed: .12 },
     { from: [-7.8, 24], to: [-7.8, 27], action: "idle", heading: Math.PI, speed: .15 },
     { from: [11, 13], to: [11, 16], action: "idle", heading: 0, speed: .14 },

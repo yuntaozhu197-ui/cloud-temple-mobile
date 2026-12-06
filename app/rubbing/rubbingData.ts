@@ -1,3 +1,5 @@
+import { TEMPLE_LAYOUT } from "../templeLayout";
+
 export const RUBBING_IDS = ["bell", "pagoda", "library"] as const;
 export type RubbingId = typeof RUBBING_IDS[number];
 
@@ -5,7 +7,7 @@ type RubbingLocation = { id: RubbingId; name: string; title: string; description
 
 export const RUBBING_LOCATIONS: Record<RubbingId, RubbingLocation> = {
   bell: {
-    id: "bell", name: "钟楼", title: "铜钟云纹", x: 47.7, z: -25.8,
+    id: "bell", name: "钟楼", title: "铜钟云纹", x: TEMPLE_LAYOUT.bellTower.x + 3.7, z: TEMPLE_LAYOUT.bellTower.z + 7.5,
     description: "铜钟沿着一圈卷云。隔着宣纸按下去，云纹就会从墨色中显出来。",
   },
   pagoda: {
@@ -13,7 +15,7 @@ export const RUBBING_LOCATIONS: Record<RubbingId, RubbingLocation> = {
     description: "风吹过塔林，旧石上还留着五层石塔的轮廓和细密的砖纹。",
   },
   library: {
-    id: "library", name: "藏经阁", title: "檐下瓦当", x: -12.9, z: -29.8,
+    id: "library", name: "藏经阁", title: "檐下瓦当", x: TEMPLE_LAYOUT.library.x - 12.9, z: TEMPLE_LAYOUT.library.z + 2.4,
     description: "藏经阁的一枚旧瓦当，边缘有风吹雨打留下的痕迹。",
   },
 };

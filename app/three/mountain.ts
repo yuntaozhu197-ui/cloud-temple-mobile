@@ -2,8 +2,9 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { cutPaperGeometry } from "./paperStock";
 import { paperRidgeGeometry } from "./paperCourtyard";
+import { TEMPLE_BOUNDS } from "../templeLayout";
 
-/** A broad, connected mountain supports the entire temple's unchanged walking plane. */
+/** A broad, connected mountain supports the walking plane and the approach from the valley. */
 export function createTempleMountain() {
   const group = new THREE.Group();
   group.name = "云间寺山峰 · 岩壁山腰与连绵山麓";
@@ -40,13 +41,15 @@ export function createTempleMountain() {
   const box = (x: number, y: number, z: number, w: number, h: number, d: number, material: THREE.Material) => add(new THREE.BoxGeometry(w, h, d), material, x, y, z);
 
   const segments = 96;
+  const summitWidth = TEMPLE_BOUNDS.maxX + 4.5;
+  const summitDepth = TEMPLE_BOUNDS.maxZ + 4.5;
   const levels = [
-    { width: 56, depth: 44, y: -0.06 },
-    { width: 59, depth: 47, y: -3.8 },
-    { width: 66, depth: 54, y: -13 },
-    { width: 77, depth: 64, y: -23 },
-    { width: 94, depth: 79, y: -36 },
-    { width: 120, depth: 101, y: -55 },
+    { width: summitWidth, depth: summitDepth, y: -0.06 },
+    { width: summitWidth + 3, depth: summitDepth + 3, y: -3.8 },
+    { width: summitWidth + 10, depth: summitDepth + 10, y: -13 },
+    { width: summitWidth + 20, depth: summitDepth + 19, y: -23 },
+    { width: summitWidth + 37, depth: summitDepth + 34, y: -36 },
+    { width: summitWidth + 61, depth: summitDepth + 51, y: -55 },
     { width: 164, depth: 136, y: -73 },
     { width: 220, depth: 182, y: -88 },
     { width: 360, depth: 300, y: -94 },
@@ -145,12 +148,14 @@ export function createTempleMountain() {
   };
 
   // The landscape staircase follows the actual slope instead of floating over it.
-  box(0, -0.01, 31, 4.4, 0.04, 21, pathMaterial);
+  const stairStart = TEMPLE_BOUNDS.maxZ + 1.1;
+  const approachLength = stairStart - 23;
+  box(0, -0.01, 23 + approachLength / 2, 4.4, 0.04, approachLength, pathMaterial);
   const stairPoints: THREE.Vector3[] = [];
   for (let step = 0; step < 140; step++) {
     const t = step / 139;
     const x = Math.sin(t * Math.PI * 3) * (5 + t * 17);
-    const z = 41 + t * 94;
+    const z = stairStart + t * 94;
     const y = terrainHeight(x, z) + 0.16;
     const direction = Math.atan2(Math.cos(t * Math.PI * 3) * Math.PI * 3 * (5 + t * 17) + Math.sin(t * Math.PI * 3) * 17, 94);
     const tread = box(x, y - 0.13, z, 3.6, 0.26, 1.02, stone);
@@ -195,7 +200,7 @@ export function createTempleMountain() {
     const point = rings[ringIndex][Math.floor(index * 7.3) % segments];
     const x = point.x + Math.sin(angle) * 2;
     const z = point.z + Math.cos(angle) * 2;
-    if (z > 40 && Math.abs(x) < 28) continue;
+    if (z > TEMPLE_BOUNDS.maxZ && Math.abs(x) < 28) continue;
     const y = terrainHeight(x, z);
     const scale = 0.75 + index % 4 * 0.15;
     for (let turn = 0; turn < 2; turn++) {
@@ -214,7 +219,7 @@ export function createTempleMountain() {
   for (let index = 0; index < 28; index++) {
     const angle = index / 28 * Math.PI * 2;
     const point = rings[1][Math.floor(index / 28 * segments)];
-    if (point.z > 36 && Math.abs(point.x) < 30) continue;
+    if (point.z > TEMPLE_BOUNDS.maxZ - 4 && Math.abs(point.x) < 30) continue;
     const x = point.x * .98, z = point.z * .98;
     const y = terrainHeight(x, z);
     const rock = add(new THREE.IcosahedronGeometry(1, 1), exposedRock, x, y + .12, z);
@@ -265,7 +270,11 @@ export function createTempleMountain() {
     const mesh = add(geometry, batch.material);
     mesh.receiveShadow = batch.shadow;
   }
-  group.userData = { summit: 0, mountainside: -23, foothills: -55, valley: -88, summitCoverage: { minX: -54, maxX: 54, minZ: -42, maxZ: 42 }, staircaseSteps: stairPoints.length };
+  group.userData = {
+    summit: 0, mountainside: -23, foothills: -55, valley: -88,
+    summitCoverage: { minX: -summitWidth + 2, maxX: summitWidth - 2, minZ: -summitDepth + 2, maxZ: summitDepth - 2 },
+    staircaseSteps: stairPoints.length,
+  };
   let disposed = false;
   return {
     group,

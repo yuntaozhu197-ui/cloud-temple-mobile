@@ -1,3 +1,5 @@
+import { TEMPLE_BOUNDS } from "../templeLayout";
+
 type Position = { x: number; z: number; heading: number };
 type MotionSample = Position & { at: number };
 const INTERPOLATION_MS = 120;
@@ -6,7 +8,8 @@ const MAX_SPEED = 4.5;
 const angleDelta = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 const finite = (value: MotionSample) => [value.x, value.z, value.heading, value.at].every(Number.isFinite);
 const bounded = (value: Position): Position => ({
-  x: Math.max(-51.5, Math.min(51.5, value.x)), z: Math.max(-39.5, Math.min(39.5, value.z)),
+  x: Math.max(TEMPLE_BOUNDS.minX, Math.min(TEMPLE_BOUNDS.maxX, value.x)),
+  z: Math.max(TEMPLE_BOUNDS.minZ, Math.min(TEMPLE_BOUNDS.maxZ, value.z)),
   heading: Math.atan2(Math.sin(value.heading), Math.cos(value.heading)),
 });
 

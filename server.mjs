@@ -24,7 +24,7 @@ const MAX_VISITORS = 128;
 const MAX_BODY_BYTES = 16_384;
 const ACTIONS = new Set(["idle", "prayer", "bow", "beads", "wood", "meditate"]);
 const POSITION_KEYS = ["x", "z", "heading"];
-const TEMPLE_BOUNDS = { x: [-51.5, 51.5], z: [-39.5, 39.5] };
+const TEMPLE_BOUNDS = { x: [-71.5, 71.5], z: [-55.5, 55.5] };
 const CONTENT_TYPES = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -134,7 +134,7 @@ function validateUpdate(body) {
     return { error: "invalid_floor", message: "请选择有效的寺院位置。" };
   }
   for (const key of POSITION_KEYS) {
-    const bound = key === "heading" ? Math.PI * 2 : 70;
+    const bound = key === "heading" ? Math.PI * 2 : Math.max(70, TEMPLE_BOUNDS[key][1]);
     if (Object.hasOwn(body, key) &&
         (typeof body[key] !== "number" || !Number.isFinite(body[key]) || Math.abs(body[key]) > bound)) {
       return { error: "invalid_position", message: "请在寺庙范围内走动。" };
