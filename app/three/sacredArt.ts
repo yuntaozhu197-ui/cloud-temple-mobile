@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { cutPaperGeometry } from "./paperStock";
 
 type Collider = { minX: number; maxX: number; minZ: number; maxZ: number };
 type Point = [number, number, number];
@@ -40,6 +41,8 @@ export function createSacredArt(): {
   const rounded = new THREE.SphereGeometry(1, 16, 10);
   const faceShape = new THREE.SphereGeometry(1, 24, 16);
   const petalShape = new THREE.SphereGeometry(1, 10, 6);
+  const haloPaper = surface("#b68158", { vertexColors: true });
+  const haloCore = surface("#d2ac6c", { vertexColors: true });
   geometries.add(rounded);
   geometries.add(faceShape);
   geometries.add(petalShape);
@@ -100,6 +103,28 @@ export function createSacredArt(): {
   }
 
   function halo(parent: THREE.Object3D, centerY: number, radius: number, depth: number) {
+    const petals = new THREE.Shape();
+    const interior = new THREE.Path();
+    const lobes = 20;
+    for (let i = 0; i <= lobes; i++) {
+      const angle = i / lobes * Math.PI * 2;
+      const x = Math.cos(angle) * radius, y = Math.sin(angle) * radius;
+      if (i === 0) petals.moveTo(x, y);
+      else {
+        const middle = angle - Math.PI / lobes;
+        petals.quadraticCurveTo(Math.cos(middle) * radius * 1.13, Math.sin(middle) * radius * 1.13, x, y);
+      }
+    }
+    petals.closePath();
+    interior.absarc(0, 0, radius * .79, 0, Math.PI * 2, true);
+    petals.holes.push(interior);
+    mesh(cutPaperGeometry(petals, .074), haloPaper, parent, 0, centerY, depth - .12);
+    const ribbon = new THREE.Shape();
+    ribbon.absarc(0, 0, radius * .963, 0, Math.PI * 2, false);
+    const opening = new THREE.Path();
+    opening.absarc(0, 0, radius * .875, 0, Math.PI * 2, true);
+    ribbon.holes.push(opening);
+    mesh(cutPaperGeometry(ribbon, .035), haloCore, parent, 0, centerY, depth - .057);
     mesh(new THREE.TorusGeometry(radius, 0.055, 6, 40), palette.goldLight, parent, 0, centerY, depth);
     mesh(new THREE.TorusGeometry(radius * 0.91, 0.026, 5, 36), palette.bronze, parent, 0, centerY, depth - 0.025);
     for (const side of [-1, 1]) {
@@ -112,6 +137,7 @@ export function createSacredArt(): {
     const [sx, sy, sz] = size;
     const facialSurface = (material as THREE.MeshStandardMaterial).clone();
     facialSurface.vertexColors = true;
+    facialSurface.flatShading = true;
     materials.add(facialSurface);
     const facialGeometry = faceShape.clone();
     const positions = facialGeometry.getAttribute("position");

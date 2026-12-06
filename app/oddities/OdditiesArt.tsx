@@ -62,6 +62,22 @@ function Painting({ className, width, height, paint }: { className?: string; wid
     if (!ctx) return;
     ctx.clearRect(0, 0, width, height);
     paint(ctx);
+    // Stain visible cutouts only, so animated wings, tails and eyes retain their cut edges.
+    ctx.save();
+    ctx.globalCompositeOperation = "source-atop";
+    const grain = seeded(width * 77 + height);
+    ctx.lineWidth = .55;
+    for (const ink of ["#59361a19", "#fff4cf31"]) {
+      ctx.strokeStyle = ink;
+      ctx.beginPath();
+      for (let i = 0; i < width * 3; i++) {
+        const x = grain() * width, y = grain() * height;
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + .7 + grain() * 4, y + (grain() - .5) * 1.1);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
   }, [width, height, paint]);
   return <canvas ref={ref} className={className} width={width} height={height} aria-hidden="true" />;
 }

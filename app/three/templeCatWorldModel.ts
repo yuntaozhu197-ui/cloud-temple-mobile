@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { acquirePaperGrain, finishPaper } from "./paperStock";
 
 const up = new THREE.Vector3(0, 1, 0);
 const saturate = (value: number) => THREE.MathUtils.clamp(value, 0, 1);
@@ -29,8 +30,9 @@ export function createTempleCatWorldModel() {
 
   const materials = new Set<THREE.Material>();
   const geometries = new Set<THREE.BufferGeometry>();
+  const stock = acquirePaperGrain();
   function material(color: number, roughness = .74, metalness = 0) {
-    const surface = new THREE.MeshStandardMaterial({ color, roughness, metalness });
+    const surface = finishPaper(new THREE.MeshStandardMaterial({ color, roughness, metalness }), stock.texture);
     materials.add(surface);
     return surface;
   }
@@ -41,6 +43,7 @@ export function createTempleCatWorldModel() {
 
   const fur = material(0xffffff, .86);
   fur.vertexColors = true;
+  fur.flatShading = true;
   const orange = new THREE.Color(0xeaa260);
   const honey = new THREE.Color(0xf1b872);
   const shade = new THREE.Color(0xcc7743);
@@ -94,7 +97,8 @@ export function createTempleCatWorldModel() {
   }
 
   function furForm(parent: THREE.Group, center: [number, number, number], radii: [number, number, number], tint: (x: number, y: number, z: number) => THREE.Color, segments = 28) {
-    const shape = new THREE.SphereGeometry(1, segments, Math.round(segments * .65));
+    const facets = Math.max(12, Math.round(segments * .7));
+    const shape = new THREE.SphereGeometry(1, facets, Math.round(facets * .67));
     const object = mesh(parent, geometry(colorGeometry(shape, tint)), fur);
     object.position.set(...center);
     object.scale.set(...radii);
@@ -420,6 +424,7 @@ export function createTempleCatWorldModel() {
       glints.dispose();
       for (const shape of geometries) shape.dispose();
       for (const surface of materials) surface.dispose();
+      stock.dispose();
     },
   };
 }

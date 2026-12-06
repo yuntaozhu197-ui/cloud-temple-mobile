@@ -52,8 +52,15 @@ function wash(ctx: CanvasRenderingContext2D, x: number, y: number, ex: number, e
 
 function texture(ctx: CanvasRenderingContext2D, seed: number, ink: string) {
   const random = randomFrom(seed);
-  ctx.fillStyle = ink;
-  for (let n = 0; n < 2800; n++) ctx.fillRect(random() * DUTY_WIDTH, random() * DUTY_HEIGHT, .6 + random() * 2, .35 + random() * .9);
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = .66;
+  ctx.beginPath();
+  for (let n = 0; n < 3300; n++) {
+    const x = random() * DUTY_WIDTH, y = random() * DUTY_HEIGHT;
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + .7 + random() * 4, y + (random() - .5) * 1.6);
+  }
+  ctx.stroke();
 }
 
 function leaf(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, angle: number, ink: string) {
@@ -61,7 +68,12 @@ function leaf(ctx: CanvasRenderingContext2D, x: number, y: number, size: number,
   ctx.translate(x, y);
   ctx.rotate(angle);
   ctx.scale(size, size);
-  fill(ctx, "M-19 0 Q-13-6-11-13 Q-6-9-2-18 Q3-14 8-15 Q10-10 15-10 Q15-6 21-4 Q18 2 13 4 Q9 12 5 9 Q-2 16-6 9 Q-12 10-14 5 Z", ink);
+  const outline = "M-19 0 Q-13-6-11-13 Q-6-9-2-18 Q3-14 8-15 Q10-10 15-10 Q15-6 21-4 Q18 2 13 4 Q9 12 5 9 Q-2 16-6 9 Q-12 10-14 5 Z";
+  ctx.translate(1.9, 2.6);
+  fill(ctx, outline, "#624a3880");
+  ctx.translate(-1.9, -2.6);
+  fill(ctx, outline, ink);
+  fill(ctx, "M-18 0 Q-13-6-11-13 Q-6-9-2-18 Q3-14 8-15 Q10-10 15-10 L20-4 Q-1-6-18 0Z", "#f2d5a14d");
   stroke(ctx, "M-23 4 Q1-4 17-5 M-7 0 Q-6-5-3-9 M5-3 Q6 0 9 2", "#efe0aa94", 1.15);
   ctx.restore();
 }

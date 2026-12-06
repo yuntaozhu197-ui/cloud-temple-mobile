@@ -164,14 +164,13 @@ export default function TempleWorld(props: WorldProps) {
 
     void (async () => {
       try {
-        const [T, { createMonk }, { createTempleEnvironment }, { createIncenseOffering }, { createMysteriousAbbot }, { createCinematicCamera }, { RoomEnvironment }, { createTempleCatWorldModel }, { createTempleCatPortrait }] = await Promise.all([
+        const [T, { createMonk }, { createTempleEnvironment }, { createIncenseOffering }, { createMysteriousAbbot }, { createCinematicCamera }, { createTempleCatWorldModel }, { createTempleCatPortrait }] = await Promise.all([
           import("three"),
           import("./three/monk"),
           import("./three/environment"),
           import("./three/incense"),
           import("./three/mysteriousAbbot"),
           import("./three/cinematicCamera"),
-          import("three/addons/environments/RoomEnvironment.js"),
           import("./three/templeCatWorldModel"),
           import("./three/templeCatPortrait"),
         ]);
@@ -185,7 +184,7 @@ export default function TempleWorld(props: WorldProps) {
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
         renderer.outputColorSpace = T.SRGBColorSpace;
         renderer.toneMapping = T.ACESFilmicToneMapping;
-        renderer.toneMappingExposure = 1.01;
+        renderer.toneMappingExposure = 1.05;
         renderer.shadowMap.enabled = true;
         renderer.shadowMap.type = T.PCFSoftShadowMap;
         renderer.domElement.style.cssText = "display:block;width:100%;height:100%;touch-action:none;outline:none";
@@ -200,20 +199,22 @@ export default function TempleWorld(props: WorldProps) {
         let mobile = host.clientWidth < 640;
         let yaw = 0.18;
         let cameraRadius = mobile ? 7.8 : 10;
-        let cameraHeight = mobile ? 7.4 : 9.4;
+        let cameraHeight = mobile ? 6.5 : 8.2;
         let cameraMode = latest.current.cameraMode ?? "third";
         let ritualCameraActive = false;
         let firstPersonPitch = -0.06;
         let firstPersonHeight = 1.1;
-        const cameraTarget = new T.Vector3(0, 0.65, 2.9);
-        const mapFocus = new T.Vector3(0, 0.65, 2.9);
+        const cameraTarget = new T.Vector3(0, 0.65, 3.8);
+        const mapFocus = new T.Vector3(0, 0.65, 3.8);
         const cameraGoal = new T.Vector3();
         camera.position.set(Math.sin(yaw) * cameraRadius, cameraHeight, 9 + Math.cos(yaw) * cameraRadius);
         camera.lookAt(cameraTarget);
 
-        const skyLight = new T.HemisphereLight(0xffedcd, 0x5d8278, 1.55);
-        const sunlight = new T.DirectionalLight(0xffd7a7, 3.8);
-        sunlight.position.set(-38, 55, 24);
+        const skyLight = new T.HemisphereLight(0xfff4df, 0x9e9c7b, 1.57);
+        const sunlight = new T.DirectionalLight(0xffe5ba, 2.7);
+        sunlight.position.set(-44, 62, 31);
+        const fill = new T.DirectionalLight(0xe0ebe0, .67);
+        fill.position.set(17, 10, 35);
         sunlight.target.position.set(0, 0, -2);
         sunlight.castShadow = true;
         sunlight.shadow.mapSize.set(mobile ? 1024 : 1536, mobile ? 1024 : 1536);
@@ -225,7 +226,7 @@ export default function TempleWorld(props: WorldProps) {
         sunlight.shadow.camera.far = 200;
         sunlight.shadow.bias = -0.00025;
         sunlight.shadow.normalBias = 0.025;
-        scene.add(skyLight, sunlight, sunlight.target);
+        scene.add(skyLight, sunlight, sunlight.target, fill);
 
         let environment: ReturnType<typeof createTempleEnvironment> | undefined;
         let local: MonkInstance | undefined;
@@ -286,19 +287,11 @@ export default function TempleWorld(props: WorldProps) {
           latest.current.onAbbotNearbyChange?.(false);
         };
 
-        const reflectionRoom = new RoomEnvironment();
-        const reflectionGenerator = new T.PMREMGenerator(renderer);
-        const reflection = reflectionGenerator.fromScene(reflectionRoom, .04);
-        scene.environment = reflection.texture;
-        scene.environmentIntensity = .24;
-        reflectionRoom.dispose();
-        reflectionGenerator.dispose();
-        cleanupListeners.push(() => reflection.dispose());
         environment = createTempleEnvironment(scene);
         abbot = createMysteriousAbbot();
         abbot.group.visible = false;
         scene.add(abbot.group);
-        local = createMonk(0xcc9365);
+        local = createMonk(0xbd744c);
         scene.add(local.group);
         local.group.position.set(0, 0, 9);
         local.group.rotation.y = 0;
@@ -1034,7 +1027,7 @@ export default function TempleWorld(props: WorldProps) {
           if (!width || !height) return;
           mobile = width < 640;
           cameraRadius = mobile ? 7.8 : 10;
-          cameraHeight = mobile ? 7.4 : 9.4;
+          cameraHeight = mobile ? 6.5 : 8.2;
           camera.aspect = width / height;
           camera.updateProjectionMatrix();
           renderer.setSize(width, height, false);
@@ -1742,7 +1735,7 @@ export default function TempleWorld(props: WorldProps) {
           const nextCameraMode = cinematicView || firstPersonBow ? "third" : state.cameraMode ?? "third";
           const cameraChanged = nextCameraMode !== cameraMode || ritualView !== ritualCameraActive;
           ritualCameraActive = ritualView;
-          const fieldOfView = firstPerson ? clamp(64 * Math.sqrt(zoomScale), 34, 92) : mapMode || martialView ? 48 : 42;
+          const fieldOfView = firstPerson ? clamp(64 * Math.sqrt(zoomScale), 34, 92) : martialView ? 48 : cinematicView || activeRoom ? 42 : mapMode ? 40 : 36;
           if (cameraChanged || camera.fov !== fieldOfView) {
             cameraMode = nextCameraMode;
             camera.fov = fieldOfView;
@@ -1759,7 +1752,7 @@ export default function TempleWorld(props: WorldProps) {
             }
             const overview = clamp((zoomScale - 1.55) / 1.65, 0, 1);
             const overviewWidth = 1 + overview * (clamp(0.9 / camera.aspect, 1, 2.4) - 1);
-            const mapHeight = (mobile ? 19 : 24) * zoomScale * (1 + overview * 0.75) * overviewWidth;
+            const mapHeight = (mobile ? 19 : 24) * zoomScale * (1 + overview * 0.95) * overviewWidth;
             cameraTarget.copy(mapFocus);
             camera.position.set(mapFocus.x, mapFocus.y + mapHeight, mapFocus.z + mapHeight * 0.7);
           } else if (firstPerson) {

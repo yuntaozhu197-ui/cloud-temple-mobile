@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { cutPaperGeometry } from "./paperStock";
+import { paperRidgeGeometry } from "./paperCourtyard";
 
 /** A broad, connected mountain supports the entire temple's unchanged walking plane. */
 export function createTempleMountain() {
@@ -12,14 +14,14 @@ export function createTempleMountain() {
     materials.add(material);
     return material;
   };
-  const mountainMaterial = surface("#ffffff", { vertexColors: true, flatShading: false });
-  const ridgeMaterial = surface("#63877d", { flatShading: false });
+  const mountainMaterial = surface("#ffffff", { vertexColors: true });
+  const ridgeMaterial = surface("#63877d");
   const exposedRock = surface("#b6b69a");
-  const bark = surface("#67533c");
-  const pineMaterials = [surface("#365f53"), surface("#507967"), surface("#829765")];
+  const pineMaterials = ["#405d4e", "#657f62", "#83946c"].map(color => surface(color, { vertexColors: true }));
+  const ledgeLeaves = ["#526b58", "#718666", "#9da577"].map(color => surface(color));
   const stone = surface("#cbbfa6");
   const pathMaterial = surface("#dfcda8");
-  const distantMaterials = ["#628e87", "#8cac9f", "#b0c7b9"].map(color => surface(color, { flatShading: false }));
+  const distantMaterials = ["#648679", "#8ba59a", "#a7bdb0"].map(color => surface(color, { vertexColors: true }));
   const floweringLeaves = surface("#c29659");
   const cloudMaterials = [0.36, 0.24].map(opacity => {
     const material = new THREE.MeshBasicMaterial({ color: "#e6e8ce", transparent: true, opacity, depthWrite: false });
@@ -96,6 +98,21 @@ export function createTempleMountain() {
   terrain.name = "连续山体 · 山顶0至山麓负88";
   terrain.updateMatrixWorld(true);
 
+  // Expose the cut core along the outer shoulders of the three nearest cardstock layers.
+  for (const [layer, color] of [[0, "#d0c5a1"], [1, "#b4a98b"], [3, "#a4a38b"]] as const) {
+    const edge = new Float32Array(segments * 18);
+    for (let i = 0; i < segments; i++) {
+      const point = rings[layer][i], next = rings[layer][(i + 1) % segments];
+      const top = (p: THREE.Vector3) => [p.x * 1.0015, p.y + .02, p.z * 1.0015];
+      const lip = (p: THREE.Vector3) => [p.x * 1.006, p.y - .38 - layer * .14, p.z * 1.006];
+      edge.set([...top(point), ...top(next), ...lip(point), ...top(next), ...lip(next), ...lip(point)], i * 18);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(edge, 3));
+    geometry.computeVertexNormals();
+    add(geometry, surface(color, { side: THREE.DoubleSide }));
+  }
+
   // Broad projecting rock ribs break the stepped silhouette into connected mountain faces.
   for (const direction of [-2.6, -1.4, 0.15, 0.95, 2.1]) {
     const positions: number[] = [];
@@ -147,6 +164,31 @@ export function createTempleMountain() {
     }
   }
 
+  const pineOutline = new THREE.Shape();
+  pineOutline.moveTo(-.13, 0);
+  pineOutline.lineTo(-.13, 1.3);
+  pineOutline.quadraticCurveTo(-.65, 1.12, -1.32, 1.60);
+  pineOutline.lineTo(-.72, 2.35);
+  pineOutline.quadraticCurveTo(-1.0, 2.22, -1.14, 2.57);
+  pineOutline.lineTo(-.44, 3.11);
+  pineOutline.lineTo(-.66, 3.09);
+  pineOutline.quadraticCurveTo(-.37, 3.45, -.04, 4.15);
+  pineOutline.quadraticCurveTo(.34, 3.54, .79, 3.17);
+  pineOutline.lineTo(.48, 3.16);
+  pineOutline.quadraticCurveTo(.82, 2.76, 1.22, 2.49);
+  pineOutline.lineTo(.81, 2.35);
+  pineOutline.quadraticCurveTo(1.18, 2.05, 1.34, 1.59);
+  pineOutline.quadraticCurveTo(.65, 1.21, .12, 1.45);
+  pineOutline.lineTo(.13, 0);
+  pineOutline.closePath();
+  const pineCard = cutPaperGeometry(pineOutline, .08);
+  const pineInk = pineCard.getAttribute("color");
+  const pineVertex = pineCard.getAttribute("position");
+  for (let i = 0; i < pineInk.count; i++) {
+    const height = pineVertex.getY(i);
+    const tint = height < 1.32 ? [.66, .50, .35] : height < 2.35 ? [.79, .89, .78] : [.91, .98, .87];
+    pineInk.setXYZ(i, pineInk.getX(i) * tint[0], pineInk.getY(i) * tint[1], pineInk.getZ(i) * tint[2]);
+  }
   for (let index = 0; index < 36; index++) {
     const angle = index * 2.39996;
     const ringIndex = 2 + index % 4;
@@ -156,15 +198,10 @@ export function createTempleMountain() {
     if (z > 40 && Math.abs(x) < 28) continue;
     const y = terrainHeight(x, z);
     const scale = 0.75 + index % 4 * 0.15;
-    add(new THREE.CylinderGeometry(0.12 * scale, 0.23 * scale, 3.7 * scale, 6), bark, x, y + 1.85 * scale, z);
-    for (const side of [-1, 1]) {
-      const branch = add(new THREE.CylinderGeometry(.045 * scale, .085 * scale, 1.4 * scale, 5), bark, x + side * .43 * scale, y + 2.5 * scale, z);
-      branch.rotation.z = -side * .7;
-    }
-    for (let crown = 0; crown < 3; crown++) {
-      const leaves = add(new THREE.IcosahedronGeometry((1.35 - crown * 0.16) * scale, 1), pineMaterials[(index + crown) % pineMaterials.length], x + Math.sin(crown * 3 + angle) * 0.6 * scale, y + (2.8 + crown * 0.68) * scale, z + Math.cos(crown * 3 + angle) * 0.5 * scale);
-      leaves.scale.set(1.35 - crown * .08, .58 + crown * .035, 1.1);
-      leaves.rotation.y = angle + crown * .6;
+    for (let turn = 0; turn < 2; turn++) {
+      const pine = add(pineCard, pineMaterials[(index + turn) % pineMaterials.length], x, y, z);
+      pine.scale.set(scale, scale * (turn ? .92 : 1), scale);
+      pine.rotation.y = angle / 5 + turn * Math.PI / 2;
     }
     if (index % 3 === 0) {
       const rock = add(new THREE.IcosahedronGeometry(2.8, 1), exposedRock, x + 3, y + 0.45, z - 1);
@@ -184,7 +221,7 @@ export function createTempleMountain() {
     rock.scale.set(1.25 + index % 3 * .3, .45, .9);
     rock.rotation.y = angle;
     for (let tuft = 0; tuft < 3; tuft++) {
-      const crown = add(new THREE.IcosahedronGeometry(1, 1), index % 5 === 0 ? floweringLeaves : pineMaterials[tuft], x + Math.cos(angle + tuft) * .85, y + .48 + tuft * .16, z + Math.sin(angle + tuft) * .65);
+      const crown = add(new THREE.IcosahedronGeometry(1, 1), index % 5 === 0 ? floweringLeaves : ledgeLeaves[tuft], x + Math.cos(angle + tuft) * .85, y + .48 + tuft * .16, z + Math.sin(angle + tuft) * .65);
       crown.scale.set(.8, .48, .65);
     }
   }
@@ -199,30 +236,15 @@ export function createTempleMountain() {
     cloud.receiveShadow = false;
   }
 
-  // Each distant ridge is a wide folded height field, with several peaks and valleys.
+  // Thin mountain silhouettes overlap in the distance like pages in a tunnel book.
   for (let layer = 0; layer < distantMaterials.length; layer++) {
-    const positions: number[] = [];
-    const faces: number[] = [];
-    const columns = 48;
-    const rows = 5;
-    for (let row = 0; row < rows; row++) for (let column = 0; column <= columns; column++) {
-      const x = -225 + column / columns * 450;
-      const cross = row / (rows - 1);
-      const crest = 23 + Math.sin(column * 0.42 + layer) * 17 + Math.sin(column * 1.08) * 8;
-      const y = -78 + Math.sin(cross * Math.PI) * crest * (2.7 + layer * .35);
-      const z = -150 - layer * 80 - cross * 88 + Math.sin(column * 0.21) * 12;
-      positions.push(x, y, z);
+    const geometry = paperRidgeGeometry(layer, .035);
+    for (let peak = -2; peak <= 2; peak++) {
+      const ridge = add(geometry, distantMaterials[layer], peak * 91 + layer * 19, -84 - layer * 2, -161 - layer * 58 - Math.abs(peak) * 11);
+      ridge.rotation.y = -.05 + peak * .04;
+      ridge.scale.set(72 + layer * 9, 115 + layer * 13 + Math.cos(peak * 3) * 13, 41);
+      ridge.receiveShadow = false;
     }
-    for (let row = 0; row < rows - 1; row++) for (let column = 0; column < columns; column++) {
-      const a = row * (columns + 1) + column, b = a + columns + 1;
-      faces.push(a, a + 1, b, a + 1, b + 1, b);
-    }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-    geometry.setIndex(faces);
-    geometry.computeVertexNormals();
-    const ridge = add(geometry, distantMaterials[layer]);
-    ridge.receiveShadow = false;
   }
 
   group.updateMatrixWorld(true);

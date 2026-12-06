@@ -4,6 +4,7 @@ import { createHeldPondCreature } from "./pondCreatures";
 import type { PondSpecies } from "../pondGame";
 import { createPracticeProp, type PracticePropKind } from "./practiceModels";
 import { createAbbotAccessory } from "./abbotAccessories";
+import { acquirePaperGrain, cutPaperGeometry, finishPaper } from "./paperStock";
 import { ABBOT_ACCESSORY_SLOTS, getAbbotAccessory, type AbbotAccessoryId, type AbbotAccessorySlot, type AbbotOutfit } from "../../abbot-accessories.mjs";
 
 /** A self-contained mesh character. Forward is +Z and the feet rest at y=0. */
@@ -23,11 +24,13 @@ export function createMonk(color = 0xa87150): {
   group.add(motionRig);
   const geometries = new Set<THREE.BufferGeometry>();
   const materials = new Set<THREE.Material>();
-  const sphere = new THREE.SphereGeometry(1, 20, 14);
+  const stock = acquirePaperGrain();
+  const sphere = new THREE.SphereGeometry(1, 16, 10);
+  const folded = new THREE.SphereGeometry(1, 12, 8);
   geometries.add(sphere);
 
   function material(value: number, roughness = 0.88) {
-    const result = new THREE.MeshStandardMaterial({ color: value, roughness });
+    const result = finishPaper(new THREE.MeshStandardMaterial({ color: value, roughness }), stock.texture);
     materials.add(result);
     return result;
   }
@@ -35,13 +38,17 @@ export function createMonk(color = 0xa87150): {
   const skin = material(0xf2cba8, .79);
   const faceSurface = skin.clone();
   faceSurface.vertexColors = true;
+  faceSurface.flatShading = true;
   materials.add(faceSurface);
   const earInside = material(0xdcb096, .88);
   const blush = material(0xdba18d, .94);
-  blush.transparent = true;
-  blush.opacity = .38;
-  blush.depthWrite = false;
   const robe = material(color, .91);
+  const robeFold = material(new THREE.Color(color).lerp(new THREE.Color(0x70442f), .28).getHex());
+  const robeLight = material(new THREE.Color(color).lerp(new THREE.Color(0xffdca0), .27).getHex());
+  const ricePaper = material(0xf7dfb6);
+  ricePaper.vertexColors = true;
+  const copperInk = material(0xa76b40);
+  copperInk.vertexColors = true;
   const sash = material(0xedddba, .96);
   const ink = material(0x4d463e);
   const sandal = material(0x735a43, .92);
@@ -77,18 +84,31 @@ export function createMonk(color = 0xa87150): {
     return mesh(new THREE.TubeGeometry(curve, 16, radius, 5, false), surface, parent);
   }
 
+  function crease(parent: THREE.Object3D, surface: THREE.Material, x: number, y: number, z: number, w: number, h: number, d: number) {
+    const part = mesh(folded, surface, parent, x, y, z);
+    part.scale.set(w, h, d);
+    return part;
+  }
+
+  const cuffTier = new THREE.CylinderGeometry(1, 1.12, 1, 8);
+
   const torso = new THREE.Group();
   torso.name = "monk-torso";
   torso.position.y = 0.45;
   motionRig.add(torso);
 
-  // The rounded hem and overlapping robe make a soft, small clay-figure silhouette.
-  oval(torso, robe, 0, 0.12, 0, 0.28, 0.29, 0.205);
+  // The robe is a folded shell with a hard lower turn, layered collar and a printed back pleat.
+  crease(torso, robe, 0, 0.12, 0, 0.28, 0.29, 0.205);
   const hemProfile = [[0, -.135], [.24, -.135], [.275, -.115], [.288, -.07], [.28, .015], [.25, .12], [.22, .17], [0, .17]];
-  const skirt = mesh(new THREE.LatheGeometry(hemProfile.map(([radius, height]) => new THREE.Vector2(radius, height)), 24), robe, torso);
+  const skirt = mesh(new THREE.LatheGeometry(hemProfile.map(([radius, height]) => new THREE.Vector2(radius, height)), 12), robe, torso);
   skirt.name = "rounded-cloth-hem";
   skirt.scale.z = 0.76;
-  oval(torso, sash, 0, 0.38, 0.045, 0.16, 0.075, 0.12);
+  crease(torso, sash, 0, 0.377, 0.045, 0.16, 0.07, 0.12);
+  mesh(new THREE.LatheGeometry([[.243, -.135], [.249, -.143], [.278, -.119], [.281, -.103]].map(([r, y]) => new THREE.Vector2(r, y)), 12), robeFold, skirt);
+  for (const side of [-1, 1]) {
+    line(torso, [[side * .093, .335, -.125], [side * .107, .243, -.177], [side * .073, .09, -.207], [side * .105, -.085, -.207]], .009, robeFold);
+    line(torso, [[side * .108, .33, -.127], [side * .12, .237, -.179], [side * .087, .083, -.205], [side * .121, -.082, -.199]], .004, robeLight);
+  }
   for (const side of [-1, 1]) {
     line(torso, [[side * .125, .39, .08], [side * .09, .35, .15], [side * .025, .30, .20]], .011, sash);
   }
@@ -130,6 +150,8 @@ export function createMonk(color = 0xa87150): {
   sashGeometry.setAttribute("position", new THREE.Float32BufferAttribute(sashPositions, 3));
   sashGeometry.setIndex(sashIndices);
   sashGeometry.computeVertexNormals();
+  const sashUVs = sashPositions.flatMap((point, index) => index % 3 === 0 ? [point / .12 + .5, sashPositions[index + 1] / .47 + .5] : []);
+  sashGeometry.setAttribute("uv", new THREE.Float32BufferAttribute(sashUVs, 2));
   const crossingSash = mesh(sashGeometry, sash, torso, 0.005, 0.16, 0.197);
   crossingSash.name = "curved-linen-sash";
   crossingSash.rotation.z = 0.60;
@@ -146,32 +168,42 @@ export function createMonk(color = 0xa87150): {
   head.name = "monk-head";
   head.position.set(0, 0.645, 0.015);
   torso.add(head);
-  oval(head, skin, -0.283, -0.008, 0, 0.067, 0.084, 0.052);
-  oval(head, skin, 0.283, -0.008, 0, 0.067, 0.084, 0.052);
+  crease(head, skin, -0.274, -0.012, 0, 0.068, 0.086, 0.044);
+  crease(head, skin, 0.274, -0.012, 0, 0.068, 0.086, 0.044);
   oval(head, earInside, -0.301, -0.008, 0.044, 0.022, 0.038, 0.012);
   oval(head, earInside, 0.301, -0.008, 0.044, 0.022, 0.038, 0.012);
-  const headGeometry = new THREE.SphereGeometry(.282, 32, 22);
+  const headGeometry = new THREE.SphereGeometry(.282, 20, 15);
   const headPositions = headGeometry.getAttribute("position");
   const headColors: number[] = [];
   for (let index = 0; index < headPositions.count; index++) {
     const x = headPositions.getX(index) / .282;
     const y = headPositions.getY(index) / .282;
     const z = headPositions.getZ(index) / .282;
-    const lowerShade = (1 - y) * .024;
-    const cheek = Math.exp(-((Math.abs(x) - .55) ** 2 / .027 + (y + .22) ** 2 / .018)) * Math.max(0, z);
-    headColors.push(1 - lowerShade * .3, 1 - lowerShade - cheek * .12, 1 - lowerShade * 1.25 - cheek * .16);
+    const lowerShade = (1 - y) * .046;
+    const cheek = Math.exp(-((Math.abs(x) - .55) ** 2 / .038 + (y + .22) ** 2 / .026)) * Math.max(0, z);
+    const warmEdge = Math.max(0, Math.abs(x) - .46) * .14;
+    headColors.push(1 - lowerShade * .28, 1 - lowerShade - cheek * .15 - warmEdge, 1 - lowerShade * 1.4 - cheek * .2 - warmEdge);
   }
   headGeometry.setAttribute("color", new THREE.Float32BufferAttribute(headColors, 3));
   const headMesh = mesh(headGeometry, faceSurface, head);
-  headMesh.name = "soft-clay-monk-face";
+  headMesh.name = "folded-paper-monk-face";
   headMesh.scale.set(1, 1.04, 0.94);
 
-  // Facial features follow the sphere surface and remain actual curved mesh geometry.
+  const cheek = new THREE.Shape();
+  cheek.moveTo(-.042, 0);
+  cheek.quadraticCurveTo(-.018, .026, .034, .014);
+  cheek.quadraticCurveTo(.056, -.023, -.009, -.022);
+  cheek.quadraticCurveTo(-.038, -.019, -.042, 0);
+  const cheekGeometry = cutPaperGeometry(cheek, .009);
+  blush.vertexColors = true;
+
+  // Cut-paper cheeks and ink strokes sit on the face, tracking the original animated head.
   for (const side of [-1, 1]) {
     const eyeX = side * 0.094;
-    line(head, [[eyeX - .034, .004, .251], [eyeX, -.007, .265], [eyeX + .034, .004, .251]], .0065, ink);
-    line(head, [[eyeX - .031, .049, .246], [eyeX, .058, .258], [eyeX + .03, .051, .246]], .0038, ink);
-    oval(head, blush, side * 0.16, -0.064, 0.207, 0.045, 0.024, 0.013);
+    line(head, [[eyeX - .038, .007, .254], [eyeX, -.007, .268], [eyeX + .038, .007, .254]], .008, ink);
+    line(head, [[eyeX - .036, .051, .246], [eyeX, .064, .259], [eyeX + .033, .054, .247]], .005, ink);
+    const cheekLayer = mesh(cheekGeometry, blush, head, side * .156, -.068, .206);
+    cheekLayer.rotation.set(.16, side * .57, side * -.13);
     line(head, [[side * .304, .019, .052], [side * .313, -.004, .055], [side * .302, -.026, .052]], .003, earInside);
   }
   line(head, [[-.032, -.083, .247], [0, -.095, .253], [.032, -.083, .247]], .0045, ink);
@@ -181,6 +213,26 @@ export function createMonk(color = 0xa87150): {
     oval(head, sandal, x, y, z, 0.012, 0.012, 0.006);
   }
 
+  const foldSeal = new THREE.Shape();
+  foldSeal.moveTo(0, .044);
+  foldSeal.lineTo(.037, .013);
+  foldSeal.lineTo(.026, -.026);
+  foldSeal.lineTo(0, -.043);
+  foldSeal.lineTo(-.026, -.026);
+  foldSeal.lineTo(-.037, .013);
+  foldSeal.closePath();
+  const seal = mesh(cutPaperGeometry(foldSeal, .011), copperInk, torso, -.151, .128, .185);
+  seal.rotation.y = -.46;
+  const sealMark = new THREE.Shape();
+  sealMark.moveTo(0, -.021);
+  sealMark.quadraticCurveTo(-.033, -.004, -.023, .013);
+  sealMark.quadraticCurveTo(-.012, .006, -.006, -.002);
+  sealMark.quadraticCurveTo(-.008, .012, 0, .022);
+  sealMark.quadraticCurveTo(.008, .012, .006, -.002);
+  sealMark.quadraticCurveTo(.012, .006, .023, .013);
+  sealMark.quadraticCurveTo(.033, -.004, 0, -.021);
+  mesh(cutPaperGeometry(sealMark, .003), ricePaper, seal, 0, .002, .011);
+
   const arms: THREE.Group[] = [];
   const palms: THREE.Mesh[] = [];
   for (const side of [-1, 1]) {
@@ -188,9 +240,10 @@ export function createMonk(color = 0xa87150): {
     arm.name = side < 0 ? "monk-left-arm" : "monk-right-arm";
     arm.position.set(side * 0.235, 0.34, 0.005);
     torso.add(arm);
-    oval(arm, robe, 0, -0.095, 0, 0.107, 0.17, 0.108);
-    oval(arm, sash, 0, -0.209, 0.006, 0.082, 0.037, 0.085);
+    crease(arm, robe, 0, -0.095, 0, 0.109, 0.169, 0.107);
+    mesh(cuffTier, robeFold, arm, 0, -.188, .004).scale.set(.089, .034, .089);
     palms.push(oval(arm, skin, 0, -0.25, 0.008, 0.061, 0.073, 0.055));
+    mesh(cuffTier, sash, arm, 0, -.212, .005).scale.set(.081, .031, .081);
     line(arm, [[-.057, -.195, .062], [0, -.19, .09], [.057, -.195, .062]], .0035, sash);
     arms.push(arm);
   }
@@ -387,7 +440,7 @@ export function createMonk(color = 0xa87150): {
     leg.name = side < 0 ? "monk-left-leg" : "monk-right-leg";
     leg.position.set(side * 0.11, 0.30, 0);
     standingLegs.add(leg);
-    oval(leg, robe, 0, -0.095, 0, 0.084, 0.17, 0.082);
+    crease(leg, robe, 0, -0.095, 0, 0.084, 0.17, 0.082);
     oval(leg, skin, 0, -0.22, 0.043, 0.073, 0.062, 0.12);
     oval(leg, sandal, 0, -0.255, 0.047, 0.079, 0.018, 0.125);
     line(leg, [[-.047, -.235, .065], [0, -.208, .092], [.047, -.235, .065]], .008, sandal);
@@ -881,6 +934,7 @@ export function createMonk(color = 0xa87150): {
       thrownFood.dispose();
       geometries.forEach((geometry) => geometry.dispose());
       materials.forEach((surface) => surface.dispose());
+      stock.dispose();
       group.clear();
     },
   };

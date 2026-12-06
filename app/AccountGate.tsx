@@ -17,7 +17,9 @@ function AccountTemplePreview() {
     let dispose = () => {};
     void (async () => {
       try {
-        const T = await import("three");
+        const [T, { acquirePaperGrain, finishPaper }, { createPaperCourtyard, paperRidgeGeometry }, { createMonk }] = await Promise.all([
+          import("three"), import("./three/paperStock"), import("./three/paperCourtyard"), import("./three/monk"),
+        ]);
         if (!alive || !host.current) return;
         const container = host.current;
         const renderer = new T.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" });
@@ -48,21 +50,23 @@ function AccountTemplePreview() {
           renderer.forceContextLoss();
           renderer.domElement.remove();
         };
+        const stock = acquirePaperGrain();
+        const paper = createPaperCourtyard();
+        cleanups.push(stock.dispose, paper.dispose);
         const surface = (color: string, roughness = .88) => {
-          const material = new T.MeshStandardMaterial({ color, roughness });
+          const material = finishPaper(new T.MeshStandardMaterial({ color, roughness }), stock.texture);
           materials.add(material);
           return material;
         };
-        const jade = surface("#284e4c");
-        const tile = surface("#52776a");
-        const timber = surface("#8b493a");
-        const darkWood = surface("#493a30");
-        const plaster = surface("#edddba");
-        const stone = surface("#cbbfa6");
+        const jade = surface("#395d59");
+        const tile = surface("#6e8c7d");
+        const timber = surface("#a25140");
+        const darkWood = surface("#684438");
+        const plaster = surface("#f2deb8");
+        const stone = surface("#ddc9a6");
         const gold = surface("#b4925b", .62);
         const pine = surface("#476d58");
         const ridge = surface("#416861");
-        const distantRidge = surface("#63847b");
         function add(geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number) {
           geometries.add(geometry);
           const object = new T.Mesh(geometry, material);
@@ -75,10 +79,11 @@ function AccountTemplePreview() {
         const box = (x: number, y: number, z: number, width: number, height: number, depth: number, material: THREE.Material) => add(new T.BoxGeometry(width, height, depth), material, x, y, z);
         function roof(x: number, z: number, width: number, depth: number, height: number, rise: number) {
           for (const direction of [-1, 1]) {
-            const positions: number[] = [], indices: number[] = [];
+            const positions: number[] = [], indices: number[] = [], uv: number[] = [];
             for (let row = 0; row <= 8; row++) for (let column = 0; column <= 16; column++) {
               const across = column / 16 * 2 - 1, down = row / 8;
               positions.push(x + across * width / 2, height + rise * (1 - down) ** 1.4 + .16 * down ** 5 + .12 * Math.abs(across) ** 6, z + direction * down * depth / 2);
+              uv.push((across + 1) / 2, down);
             }
             for (let row = 0; row < 8; row++) for (let column = 0; column < 16; column++) {
               const first = row * 17 + column;
@@ -87,6 +92,7 @@ function AccountTemplePreview() {
             }
             const geometry = new T.BufferGeometry();
             geometry.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
+            geometry.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
             geometry.setIndex(indices);
             geometry.computeVertexNormals();
             add(geometry, jade, 0, 0, 0);
@@ -123,24 +129,36 @@ function AccountTemplePreview() {
         const base = add(new T.CylinderGeometry(5.6, 4.8, .6, 8), ridge, 0, -.22, .2);
         base.receiveShadow = true;
         add(new T.CylinderGeometry(5.35, 5.5, .16, 8), pine, 0, .13, .2);
-        box(0, .23, 1.5, 1.8, .05, 5.1, stone);
+        const path = surface("#efe1c1");
+        path.map = paper.tiles ?? stock.texture;
+        jade.map = paper.roof ?? stock.texture;
+        box(0, .23, 1.5, 1.8, .05, 5.1, path);
         hall(0, -1.35, 1);
         hall(-3.1, 1, .56);
         hall(3.1, 1, .56);
-        for (const [x, z, scale] of [[-3.5, -1.4, 1], [3.8, -1.3, .8], [-3.8, 2.7, .7]]) {
-          add(new T.CylinderGeometry(.05 * scale, .08 * scale, 1.8 * scale, 6), darkWood, x, 1.1 * scale, z);
-          for (let tier = 0; tier < 3; tier++) {
-            const crown = add(new T.IcosahedronGeometry(.75 * scale, 1), pine, x + Math.sin(tier * 2) * .16, (1.5 + tier * .4) * scale, z);
-            crown.scale.set(1, .45, .85);
-          }
+        for (const [index, [x, z, scale]] of [[-3.5, -1.4, .74], [3.8, -1.3, .66], [-3.8, 2.7, .48]].entries()) {
+          const tree = paper.tree(index);
+          tree.position.set(x, .20, z);
+          tree.scale.setScalar(scale);
+          scene.add(tree);
         }
-        for (const [x, y, z, scale] of [[-4, 1.3, -4.5, 2.4], [0, 1.5, -6, 3], [4.3, .8, -4.8, 2]]) {
-          const mountain = add(new T.IcosahedronGeometry(1, 1), distantRidge, x, y, z);
-          mountain.scale.set(scale, scale * 1.1, scale * .75);
+        const hostMonk = createMonk(0xbd744c);
+        hostMonk.group.position.set(.10, .254, 2.74);
+        hostMonk.group.rotation.y = .54;
+        hostMonk.group.scale.setScalar(1.45);
+        hostMonk.update("salute", 0, false);
+        scene.add(hostMonk.group);
+        cleanups.push(hostMonk.dispose);
+        for (const [index, color] of ["#65867b", "#82988a", "#a6afa0"].entries()) {
+          const ink = surface(color);
+          ink.vertexColors = true;
+          const mountain = add(paperRidgeGeometry(index, .025), ink, .1 - index * .55, -.35, -4.9 - index * .9);
+          mountain.scale.set(6.0 + index * .2, 4.5 + index * .7, 3);
+          mountain.rotation.y = .19;
           mountain.castShadow = false;
         }
-        const ambient = new T.HemisphereLight(0xffebcb, 0x385b50, 1.7);
-        const sun = new T.DirectionalLight(0xffd6a0, 3.8);
+        const ambient = new T.HemisphereLight(0xfff2d9, 0x78836c, 1.75);
+        const sun = new T.DirectionalLight(0xffdfae, 2.8);
         sun.position.set(-5, 10, 7);
         sun.castShadow = true;
         sun.shadow.mapSize.set(1024, 1024);

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { acquirePaperGrain, cutPaperGeometry, finishPaper } from "./paperStock";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 type AbbotMode = "idle" | "greeting" | "blessing" | "chant";
@@ -39,11 +40,12 @@ function createCraftedModel(name: string) {
   group.name = name;
   const geometries = new Set<THREE.BufferGeometry>();
   const materials = new Set<THREE.Material>();
-  const sphere = new THREE.SphereGeometry(1, 20, 14);
+  const stock = acquirePaperGrain();
+  const sphere = new THREE.SphereGeometry(1, 16, 12);
   geometries.add(sphere);
 
   function surface(color: number, roughness = .9, glow = 0) {
-    const result = new THREE.MeshStandardMaterial({ color, roughness, emissive: glow ? color : 0, emissiveIntensity: glow });
+    const result = finishPaper(new THREE.MeshStandardMaterial({ color, roughness, emissive: glow ? color : 0, emissiveIntensity: glow }), stock.texture);
     materials.add(result);
     return result;
   }
@@ -97,6 +99,7 @@ function createCraftedModel(name: string) {
       group.removeFromParent();
       geometries.forEach(geometry => geometry.dispose());
       materials.forEach(material => material.dispose());
+      stock.dispose();
       group.clear();
     },
   };
@@ -137,15 +140,16 @@ function createPetalGeometry() {
   return geometry;
 }
 
-/** A warm, hand-sculpted elder. Forward is +Z and his sandals rest on y=0. */
+/** A folded-paper elder. Forward is +Z and his sandals rest on y=0. */
 export function createMysteriousAbbot() {
   const model = createCraftedModel("云隐住持 · 明晦禅师");
   const { group, mesh, oval, curve, surface } = model;
   const linen = surface(0xc5b38f);
-  const robe = surface(0x88624c);
-  const kashaya = surface(0xa4654c);
-  const stitching = surface(0xc49b69);
+  const robe = surface(0x735548);
+  const kashaya = surface(0xaf6047);
+  const stitching = surface(0xd5ad74);
   const skin = surface(0xe1bb95, .83);
+  skin.flatShading = true;
   const skinShadow = surface(0xb98e70);
   const hair = surface(0xe3dfca);
   const ink = surface(0x544c42);
@@ -168,7 +172,7 @@ export function createMysteriousAbbot() {
   body.position.y = .65;
   group.add(body);
   const silhouette = [[0, -.57], [.26, -.57], [.315, -.54], [.325, -.43], [.31, -.1], [.27, .26], [.21, .35], [0, .37]];
-  const hem = mesh(body, new THREE.LatheGeometry(silhouette.map(([r, y]) => new THREE.Vector2(r, y)), 32), robe);
+  const hem = mesh(body, new THREE.LatheGeometry(silhouette.map(([r, y]) => new THREE.Vector2(r, y)), 16), robe);
   hem.scale.z = .78;
   oval(body, robe, 0, .15, 0, .3, .31, .22);
   oval(body, linen, 0, .385, .018, .17, .068, .13);
@@ -184,10 +188,14 @@ export function createMysteriousAbbot() {
     return [x, y, z];
   }
   const drapeVertices: number[] = [];
+  const drapeUVs: number[] = [];
   const drapeIndices: number[] = [];
   const drapeRows = 16;
   const drapeColumns = 10;
-  for (let row = 0; row <= drapeRows; row++) for (let column = 0; column <= drapeColumns; column++) drapeVertices.push(...drapePoint(column / drapeColumns, row / drapeRows));
+  for (let row = 0; row <= drapeRows; row++) for (let column = 0; column <= drapeColumns; column++) {
+    drapeVertices.push(...drapePoint(column / drapeColumns, row / drapeRows));
+    drapeUVs.push(column / drapeColumns, 1 - row / drapeRows);
+  }
   for (let row = 0; row < drapeRows; row++) for (let column = 0; column < drapeColumns; column++) {
     const a = row * (drapeColumns + 1) + column;
     const b = a + drapeColumns + 1;
@@ -195,6 +203,7 @@ export function createMysteriousAbbot() {
   }
   const drapeGeometry = new THREE.BufferGeometry();
   drapeGeometry.setAttribute("position", new THREE.Float32BufferAttribute(drapeVertices, 3));
+  drapeGeometry.setAttribute("uv", new THREE.Float32BufferAttribute(drapeUVs, 2));
   drapeGeometry.setIndex(drapeIndices);
   drapeGeometry.computeVertexNormals();
   kashaya.side = THREE.DoubleSide;
@@ -235,6 +244,20 @@ export function createMysteriousAbbot() {
   speakingLip.name = "abbot-speaking-lip";
   speakingLip.visible = false;
   oval(head, hair, 0, -.191, .167, .084, .107, .058);
+  const beard = new THREE.Shape();
+  beard.moveTo(-.088, -.005);
+  beard.quadraticCurveTo(-.042, .025, 0, .014);
+  beard.quadraticCurveTo(.042, .025, .088, -.005);
+  beard.lineTo(.062, -.069);
+  beard.lineTo(.026, -.121);
+  beard.lineTo(0, -.142);
+  beard.lineTo(-.026, -.122);
+  beard.lineTo(-.063, -.063);
+  beard.closePath();
+  const beardStock = surface(0xeadebd);
+  beardStock.vertexColors = true;
+  const beardLayer = mesh(head, cutPaperGeometry(beard, .014), beardStock, 0, -.165, .214);
+  beardLayer.rotation.x = -.41;
   for (const side of [-1, 1]) curve(head, hair, [[side * .044, -.148, .21], [side * .043, -.224, .197], [side * .012, -.281, .161]], .016);
   curve(head, skinShadow, [[-.074, .12, .201], [0, .132, .218], [.074, .12, .201]], .002);
   model.mergeStatic(head);

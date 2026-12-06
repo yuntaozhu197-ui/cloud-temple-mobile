@@ -3,6 +3,7 @@ import { lazy, Suspense } from "react";
 import Home from "./page";
 import "./globals.css";
 import "./mobile.css";
+import "./papercraft.css";
 
 const root = document.getElementById("root");
 

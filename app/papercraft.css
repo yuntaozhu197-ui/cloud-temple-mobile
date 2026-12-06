@@ -1,0 +1,141 @@
+:root {
+  --card-stock: #f7ebcf url("/art/yunjian-stock.png") top left / 160px 160px repeat;
+  --card-edge: #b9a07a;
+  --card-brass: #aa7952;
+  --card-jade: #35574f;
+  --card-ink: #48352c;
+  --card-radius: 6px 12px 7px 9px;
+  --card-depth: 0 3px 0 #d9c39b, 0 4px 0 #a98765, 0 10px 20px #4b312537;
+  --sheet-depth: inset 0 0 0 4px #f8eed7, inset 0 0 0 5px #be996250,
+    0 5px 0 #d7bd93, 0 7px 0 #a98360, 0 20px 40px #2817115c;
+  --paper-heading: "Songti SC", "Noto Serif CJK SC", "SimSun", serif;
+}
+
+body .account-gate {
+  background:
+    radial-gradient(ellipse at 30% 23%, #7b8b69 0%, transparent 57%),
+    linear-gradient(147deg, #57746a, #294d49);
+}
+
+body .account-card,
+body :is(.temple-cat-overlay, .duty-activity-overlay, .rubbing-book-overlay, .rubbing-overlay,
+  .passing-lamp-overlay, .practice-games-overlay, .oddities-overlay, .pond-overlay,
+  .lamp-overlay, .resident-overlay, .life-backdrop, .social-backdrop, .modal-backdrop) [role="dialog"] {
+  color: var(--card-ink);
+  background: var(--card-stock);
+  border: 1px solid var(--card-edge);
+  border-radius: var(--card-radius);
+  box-shadow: var(--sheet-depth);
+}
+
+body .oddities-overlay[role="dialog"],
+body .oddities-overlay > .oddities-shell {
+  --odd-paper: #f7ebcf;
+  --odd-cream: #f7ecd7;
+}
+
+body .oddities-overlay > .oddities-shell {
+  background: var(--card-stock);
+  border-color: var(--card-edge);
+  border-radius: var(--card-radius);
+  box-shadow: var(--sheet-depth);
+}
+
+body :is(.rubbing-book-head, .duty-activity-header, .passing-lamp-head, .odd-sheet-header,
+  .practice-games-header, .pond-head, .lamp-head, .resident-dialog-heading, .account-heading) :is(h1, h2),
+body :is(.temple-cat-panel, .game-modal, .oddities-shell) :is(h1, h2) {
+  font-family: var(--paper-heading);
+  color: #3d372b;
+  font-weight: 800;
+}
+
+body :is(.account-submit, .rubbing-book-primary, .odd-button-primary, .temple-cat-primary,
+  .duty-activity-confirm, .passing-lamp-primary, .pond-release, .lamp-primary, .resident-farewell) {
+  background-color: var(--card-jade);
+  background-image: linear-gradient(155deg, #fff2c622, transparent 64%);
+  box-shadow: inset 0 1px #fdf4d157, 0 2px #273d35;
+  border-radius: var(--card-radius);
+}
+
+body :is(.oddities-shell .odd-item-tile, .oddities-shell .odd-shop-card, .oddities-shell .odd-ultra-collection,
+  .rubbing-book .rubbing-book-tile, .life-sheet .life-entry, .pond-panel .pond-species button) {
+  border-color: var(--card-edge);
+  border-radius: var(--card-radius);
+  box-shadow: inset 0 1px #fff4db, 0 2px 0 #c8ab8133;
+}
+
+body :is(.duty-activity-stage, .odd-opening-scene, .temple-cat-modal-portrait,
+  .rubbing-book-paper, .passing-lamp-stage, .odd-ultra-stage) {
+  border: 1px solid #74594680;
+  border-radius: 6px 8px 5px 7px;
+  box-shadow: inset 0 2px 7px #42362b3b, 0 2px 0 #ffefd2;
+}
+
+.temple-game {
+  --hud-ink: #48352c;
+  --hud-jade: #35574f;
+  --hud-line: #b9a07a;
+  --hud-surface: #f7ebcf;
+}
+
+body .temple-game :is(.game-brand, .hud-button, .game-menu, .game-action-dock, .practice-toggle,
+  .temple-cat-launcher, .temple-rubbing-hud, .woodfish-shortcut, .world-nav-buttons > button,
+  .world-landmarks > [role="group"]) {
+  color: var(--card-ink);
+  background: var(--card-stock) !important;
+  border-color: var(--card-edge);
+  border-radius: var(--card-radius) !important;
+  box-shadow: var(--card-depth) !important;
+  backdrop-filter: none;
+}
+
+body .temple-game .game-brand h1 {
+  color: var(--card-ink);
+  font-family: var(--paper-heading);
+}
+
+body .temple-game .game-brand > svg {
+  color: #9f563c;
+  filter: drop-shadow(0 1px 0 #f9dfad);
+}
+
+body .temple-game .world-hotspot {
+  color: var(--card-ink) !important;
+  background: var(--card-stock) !important;
+  border-color: var(--card-edge) !important;
+  border-radius: var(--card-radius) !important;
+  box-shadow: var(--card-depth) !important;
+}
+
+body .temple-game .world-zoom-controls {
+  background: var(--card-stock) !important;
+  border-radius: var(--card-radius) !important;
+  box-shadow: var(--card-depth) !important;
+}
+
+body .temple-game .world-joystick > button {
+  background: #eadab8 url("/art/yunjian-stock.png") center / 160px !important;
+  box-shadow: inset 0 0 0 7px #ad906227, 0 3px #8c7456, 0 8px 15px #44332638 !important;
+}
+
+body .temple-game .world-joystick > button > span:last-child {
+  background: #5e7863 !important;
+  border-color: #dfccaa !important;
+}
+
+body .temple-game .woodfish-shortcut.is-active {
+  background: #d9b78d !important;
+}
+
+body .account-form input,
+body .account-form input:focus {
+  background-color: #fff6df;
+  border-color: #9e8767;
+}
+
+@media (max-width: 390px) {
+  body :is(.account-card, .oddities-shell, .temple-cat-panel, .duty-activity-card) {
+    --sheet-depth: inset 0 0 0 3px #f8eed7, inset 0 0 0 4px #be996250,
+      0 3px #d7bd93, 0 4px #a98360, 0 13px 26px #28171152;
+  }
+}

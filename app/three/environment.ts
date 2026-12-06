@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createArchitecturalTextures, createBracketArmGeometry } from './architecturalMaterials';
+import { acquirePaperGrain, finishPaperGroup } from './paperStock';
+import { createPaperCourtyard } from './paperCourtyard';
 import { createSacredArt } from './sacredArt';
 import { createDetachedHalls, type TempleRoom } from './detachedHalls';
 import { createScenicAreas } from './scenicAreas';
@@ -46,6 +48,8 @@ export function createTempleEnvironment(scene: THREE.Scene): {
   const materials = new Set<THREE.Material>();
   const textures = new Set<THREE.Texture>();
   const architecturalTextures = createArchitecturalTextures();
+  const stock = acquirePaperGrain();
+  const paper = createPaperCourtyard();
   const colliders: Collider[] = [];
   const instances: THREE.InstancedMesh[] = [];
   const cushions = TEMPLE_SEATS.map(position => ({ ...position }));
@@ -56,34 +60,34 @@ export function createTempleEnvironment(scene: THREE.Scene): {
     return result;
   };
   const palette = {
-    grass: material('#93a67c'),
-    grassDark: material('#6f8c6a'),
-    stone: material('#cbbfa6'),
-    stoneLight: material('#e0d3b8'),
-    path: material('#dfcda8'),
-    plaster: material('#edddba', { map: architecturalTextures.plaster ?? null }),
-    wood: material('#8b493a', { map: architecturalTextures.wood ?? null, roughness: .78 }),
-    woodDark: material('#493a30', { map: architecturalTextures.wood ?? null }),
-    roof: material('#284e4c', { roughness: .76 }),
-    roofRib: material('#507d70', { roughness: .75 }),
-    roofShadow: material('#203d3b'),
-    gold: material('#b4925b', { metalness: 0.22, roughness: 0.66 }),
-    goldLight: material('#d8bb7a', { metalness: 0.18, roughness: 0.52 }),
+    grass: material('#9ca782'),
+    grassDark: material('#74875f'),
+    stone: material('#cbb798'),
+    stoneLight: material('#ebd9b8'),
+    path: material('#e0cca3'),
+    plaster: material('#f2deb8', { map: architecturalTextures.plaster ?? null }),
+    wood: material('#a25140', { map: architecturalTextures.wood ?? null }),
+    woodDark: material('#684438', { map: architecturalTextures.wood ?? null }),
+    roof: material('#395d59', { map: paper.roof ?? null }),
+    roofRib: material('#739286'),
+    roofShadow: material('#354f4b'),
+    gold: material('#bc985f'),
+    goldLight: material('#e6c58b'),
     leaf: material('#507967'),
     leafLight: material('#829765'),
     leafDark: material('#365f53'),
     bamboo: material('#95ad70'),
-    straw: material('#ccb681'),
-    strawRim: material('#aa9666'),
+    straw: material('#c5ab72'),
+    strawRim: material('#98764f'),
     lantern: material('#e9c38b', { emissive: '#bd793e', emissiveIntensity: 0.19 }),
-    water: material('#88b5a4', { roughness: 0.28, metalness: 0.16 }),
+    water: material('#77a898', { map: paper.water ?? null }),
     lily: material('#719263'),
     pink: material('#e7b5a3'),
     koi: material('#dca474'),
   };
-  const hallPlaster = material('#edddba', { map: architecturalTextures.plaster ?? null });
-  const hallWood = material('#8b493a', { map: architecturalTextures.wood ?? null, roughness: .78 });
-  const tealTimber = material('#284e4c');
+  const hallPlaster = material('#f2deb8', { map: architecturalTextures.plaster ?? null });
+  const hallWood = material('#a25140', { map: architecturalTextures.wood ?? null });
+  const tealTimber = material('#395d59');
   const windowPaper = material('#f3e6c8', { map: architecturalTextures.plaster ?? null });
   const eaveTrim = material('#bb9560', { metalness: .15, roughness: .74 });
 
@@ -235,14 +239,19 @@ export function createTempleEnvironment(scene: THREE.Scene): {
   }
 
   // This broad, uninterrupted plane is also the tap-to-walk raycast target.
-  const groundMaterial = material('#a9bd8d', { side: THREE.DoubleSide });
+  const groundMaterial = material('#b5b68b', { side: THREE.DoubleSide, map: paper.ground ?? null });
   const ground = mesh(new THREE.PlaneGeometry(108, 84), groundMaterial, 0, 0, 0);
   ground.rotation.x = -Math.PI / 2;
   ground.name = '可行走地面';
   ground.castShadow = false;
 
-  box(0, 0.014, 11, 26, 0.028, 22, palette.path).name = '中央庭院石铺地面';
-  box(0, 0.022, -12, 26, 0.045, 20, palette.stoneLight).name = '大殿石铺地面';
+  const courtyardTiles = material('#e8dcbf', { map: paper.tiles ?? null });
+  const centerLane = material('#cdbf9e', { map: paper.tiles ?? null });
+  const pathBacking = material('#a58e6a');
+  box(0, .010, 11, 26.24, .020, 22.24, pathBacking);
+  box(0, .015, 11, 26.10, .025, 22.10, palette.stoneLight);
+  box(0, .020, 11, 26, .028, 22, courtyardTiles).name = '中央庭院石铺地面';
+  box(0, .022, -12, 26, .045, 20, courtyardTiles).name = '大殿石铺地面';
   for (const x of [-15.8, 15.8]) box(x, 0.018, -10, 1.4, 0.035, 29, palette.path);
   box(-22, 0.018, 0, 44, 0.035, 1.8, palette.path);
   box(TEMPLE_LAYOUT.guanyin.x, 0.018, -4.5, 2.2, 0.035, 9, palette.path);
@@ -260,10 +269,8 @@ export function createTempleEnvironment(scene: THREE.Scene): {
   box(-18.2, 0.018, -2.5, 1.35, 0.035, 5.5, palette.path);
   for (const x of [-12, 12]) box(x, 0.047, -12, 0.22, 0.045, 19.4, palette.woodDark);
   for (const z of [-21.5, -2.5]) box(0, 0.047, z, 24, 0.045, 0.22, palette.woodDark);
-  for (let z = -2; z <= 11; z += 1.35) {
-    const stone = box(0, 0.039, z, 1.32, 0.035, 0.98, palette.stoneLight);
-    stone.rotation.y = Math.sin(z * 3) * 0.07;
-  }
+  box(0, .035, 10.8, 2.72, .018, 21.6, centerLane);
+  for (const x of [-1.43, 1.43]) box(x, .037, 10.8, .062, .010, 21.6, pathBacking);
 
   // A perimeter with a genuine opening through the front gate.
   function wall(x: number, z: number, width: number, depth: number) {
@@ -293,6 +300,7 @@ export function createTempleEnvironment(scene: THREE.Scene): {
     };
     for (const direction of [-1, 1]) {
       const vertices: number[] = [];
+      const uv: number[] = [];
       const indices: number[] = [];
       const across = 16;
       const down = 10;
@@ -301,6 +309,7 @@ export function createTempleEnvironment(scene: THREE.Scene): {
         for (let column = 0; column <= across; column++) {
           const x = -halfWidth + (column / across) * width;
           vertices.push(centerX + x, surfaceHeight(x, v), centerZ + direction * v * halfDepth);
+          uv.push(column / across * Math.max(1, width / 8), v * Math.max(1, depth / 7));
         }
       }
       for (let row = 0; row < down; row++) {
@@ -312,7 +321,8 @@ export function createTempleEnvironment(scene: THREE.Scene): {
       }
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
-      geometry.setIndex(indices);
+      geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      geometry.setIndex(direction > 0 ? indices : indices.map((index, i) => i % 3 === 0 ? index : indices[i + (i % 3 === 1 ? 1 : -1)]));
       geometry.computeVertexNormals();
       const roofMaterial = palette.roof.clone();
       roofMaterial.side = THREE.DoubleSide;
@@ -545,16 +555,11 @@ export function createTempleEnvironment(scene: THREE.Scene): {
   }
 
   function tree(x: number, z: number, size: number, variation: number) {
-    cylinder(x, 1.18 * size, z, 0.15 * size, 0.23 * size, 2.36 * size, palette.wood, world, 7);
-    beamBetween(new THREE.Vector3(x, 1.2 * size, z), new THREE.Vector3(x - 0.55 * size, 2.18 * size, z + 0.15), 0.09 * size, palette.wood);
-    beamBetween(new THREE.Vector3(x, 1.4 * size, z), new THREE.Vector3(x + 0.6 * size, 2.4 * size, z - 0.2), 0.08 * size, palette.wood);
-    beamBetween(new THREE.Vector3(x - .55 * size, 2.18 * size, z + .15 * size), new THREE.Vector3(x - size, 2.65 * size, z + .08 * size), .052 * size, palette.wood);
-    beamBetween(new THREE.Vector3(x + .6 * size, 2.4 * size, z - .2 * size), new THREE.Vector3(x + .97 * size, 2.8 * size, z + .12 * size), .05 * size, palette.wood);
-    const crowns = [[0, 2.95, 0, 1], [-.73, 2.58, .15, .76], [.68, 2.7, -.07, .81], [.18, 2.48, .72, .78], [-.2, 3.39, .18, .52]];
-    for (const [index, crown] of crowns.entries()) {
-      const leaf = mesh(new THREE.IcosahedronGeometry(crown[3] * size, 2), [palette.leaf, palette.leafLight, palette.leafDark][(index + variation) % 3], x + crown[0] * size, crown[1] * size, z + crown[2] * size);
-      leaf.scale.set(1, .72 + index % 3 * .06, .9);
-    }
+    const branch = paper.tree(variation);
+    branch.position.set(x, .015, z);
+    branch.scale.setScalar(size);
+    branch.rotation.y = x * .071 + z * .037;
+    world.add(branch);
     collider(x, z, 0.65 * size, 0.65 * size);
   }
   tree(-10.8, 8.8, 1.3, 0);
@@ -712,6 +717,20 @@ export function createTempleEnvironment(scene: THREE.Scene): {
   stoneLantern(-3.7, 10.3);
   stoneLantern(3.7, 10.3);
 
+  // Low laminated planters leave the central walk and every cushion clear.
+  for (const side of [-1, 1]) for (const [index, z] of [6.0, 12.2, 16.3].entries()) {
+    const x = side * (index === 2 ? 7.8 : 3.5);
+    box(x, .065, z, 1.15, .07, .76, palette.stone);
+    box(x, .106, z, 1.03, .04, .64, palette.stoneLight);
+    for (let stem = 0; stem < 3; stem++) {
+      const herb = paper.tree((index + stem + (side > 0 ? 1 : 0)) % 4);
+      herb.position.set(x + (stem - 1) * .24, .126, z + Math.sin(stem * 2.9) * .14);
+      herb.scale.set(.10 + .012 * (stem % 2), .16 + .02 * (stem % 2), .10);
+      herb.rotation.y = stem * 1.1;
+      world.add(herb);
+    }
+  }
+
   // The outer garden adds clear destinations without dense decorative geometry.
   cylinder(16, 0.025, 5, 3.2, 3.2, 0.05, palette.path, world, 28);
   const gardenFlowers: Array<[number, number, number]> = [];
@@ -807,6 +826,7 @@ export function createTempleEnvironment(scene: THREE.Scene): {
   world.add(npcMonks.group);
   const altarAtmosphere = createAltarAtmosphere();
   world.add(altarAtmosphere.group);
+  finishPaperGroup(world, stock.texture);
 
   // Bake stationary shapes by material so the detailed garden stays light on phones.
   // Independent animated objects and the walkable raycast plane retain their identity.
@@ -970,6 +990,8 @@ export function createTempleEnvironment(scene: THREE.Scene): {
       for (const surface of materials) surface.dispose();
       for (const texture of textures) texture.dispose();
       architecturalTextures.dispose();
+      paper.dispose();
+      stock.dispose();
     },
   };
 }
