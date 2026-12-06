@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createArchitecturalTextures, createBracketArmGeometry } from './architecturalMaterials';
-import { acquirePaperGrain, finishPaperGroup } from './paperStock';
+import { acquirePaperGrain, cutPaperGeometry, finishPaperGroup } from './paperStock';
 import { createPaperCourtyard } from './paperCourtyard';
+import { createPaperTempleArt } from './paperTempleArt';
 import { createSacredArt } from './sacredArt';
 import { createDetachedHalls, type TempleRoom } from './detachedHalls';
 import { createScenicAreas } from './scenicAreas';
@@ -50,6 +51,7 @@ export function createTempleEnvironment(scene: THREE.Scene): {
   const architecturalTextures = createArchitecturalTextures();
   const stock = acquirePaperGrain();
   const paper = createPaperCourtyard();
+  const paperArt = createPaperTempleArt(stock.texture);
   const colliders: Collider[] = [];
   const instances: THREE.InstancedMesh[] = [];
   const cushions = TEMPLE_SEATS.map(position => ({ ...position }));
@@ -68,9 +70,11 @@ export function createTempleEnvironment(scene: THREE.Scene): {
     plaster: material('#f2deb8', { map: architecturalTextures.plaster ?? null }),
     wood: material('#a25140', { map: architecturalTextures.wood ?? null }),
     woodDark: material('#684438', { map: architecturalTextures.wood ?? null }),
-    roof: material('#395d59', { map: paper.roof ?? null }),
-    roofRib: material('#739286'),
-    roofShadow: material('#354f4b'),
+    roof: material('#437361', { map: paper.roof ?? null }),
+    roofRib: material('#7b9a84'),
+    roofShadow: material('#253f37'),
+    fascia: material('#8b5240', { vertexColors: true }),
+    fasciaLip: material('#d4ac70', { vertexColors: true }),
     gold: material('#bc985f'),
     goldLight: material('#e6c58b'),
     leaf: material('#507967'),
@@ -239,14 +243,14 @@ export function createTempleEnvironment(scene: THREE.Scene): {
   }
 
   // This broad, uninterrupted plane is also the tap-to-walk raycast target.
-  const groundMaterial = material('#b5b68b', { side: THREE.DoubleSide, map: paper.ground ?? null });
+  const groundMaterial = material('#afb38d', { side: THREE.DoubleSide, map: paper.ground ?? null });
   const ground = mesh(new THREE.PlaneGeometry(108, 84), groundMaterial, 0, 0, 0);
   ground.rotation.x = -Math.PI / 2;
   ground.name = '可行走地面';
   ground.castShadow = false;
 
-  const courtyardTiles = material('#e8dcbf', { map: paper.tiles ?? null });
-  const centerLane = material('#cdbf9e', { map: paper.tiles ?? null });
+  const courtyardTiles = material('#ede2cc', { map: paper.tiles ?? null });
+  const centerLane = material('#e1caaa', { map: paper.path ?? null });
   const pathBacking = material('#a58e6a');
   box(0, .010, 11, 26.24, .020, 22.24, pathBacking);
   box(0, .015, 11, 26.10, .025, 22.10, palette.stoneLight);
@@ -357,6 +361,20 @@ export function createTempleEnvironment(scene: THREE.Scene): {
       mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(eavePoints), 20, .07, 5, false), palette.roofShadow, 0, 0, 0, details);
       const trimPoints = eavePoints.map(point => point.clone().add(new THREE.Vector3(0, -.095, -direction * .035)));
       mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(trimPoints), 20, .045, 4, false), eaveTrim, 0, 0, 0, details);
+      const fasciaDepth = isMainRoof ? .25 : .17;
+      for (const lip of [false, true]) {
+        const fascia = new THREE.Shape();
+        const inset = lip ? fasciaDepth * .25 : .02;
+        for (const [index, point] of eavePoints.entries()) {
+          if (index === 0) fascia.moveTo(point.x, point.y - inset);
+          else fascia.lineTo(point.x, point.y - inset);
+        }
+        for (const point of [...eavePoints].reverse()) fascia.lineTo(point.x, point.y - (lip ? fasciaDepth * .4 : fasciaDepth));
+        fascia.closePath();
+        const edge = mesh(cutPaperGeometry(fascia, lip ? .033 : .12), lip ? palette.fasciaLip : palette.fascia,
+          0, 0, centerZ + direction * (halfDepth - (lip ? .042 : .06)) - (direction < 0 ? .12 : 0), details);
+        edge.name = lip ? '檐口金纸压边' : '折层纸檐';
+      }
       const rafterCount = Math.ceil(width / .85);
       for (let rafter = 0; rafter < rafterCount; rafter++) {
         const x = -halfWidth + .34 + rafter / (rafterCount - 1) * (width - .68);
@@ -446,37 +464,36 @@ export function createTempleEnvironment(scene: THREE.Scene): {
       box(side * 9.4 + panel * 1.26, 1.0, -1.7, .84, .24, .025, eaveTrim);
     }
   }
-  // Painted lintels use recessed teal panels, gold borders and raised lozenge bosses.
+  // Gilded clouds and lotus printing fit into the same timber bays as the original lintels.
   for (const bayX of [-9.1, -3.05, 3.05, 9.1]) {
-    box(bayX, 5.85, -1.49, 5.55, .49, .14, tealTimber);
-    for (const offset of [-.205, .205]) box(bayX, 5.85 + offset, -1.4, 5.4, .035, .035, eaveTrim);
-    const boss = box(bayX, 5.85, -1.36, .27, .27, .06, eaveTrim);
-    boss.rotation.z = Math.PI / 4;
-    for (const side of [-1, 1]) {
-      const cloud = mesh(new THREE.TorusGeometry(.15, .022, 3, 10, Math.PI * 1.5), eaveTrim, bayX + side * 1.7, 5.85, -1.37);
-      cloud.rotation.z = side * .7;
-    }
+    world.add(paperArt.frieze(bayX, 5.87, -1.50, 5.55, .58));
   }
+  for (const side of [-1, 1]) world.add(paperArt.banner(side * 7.12, 4.49, -1.57, .66, 1.38));
+  const hallCeiling = new THREE.Group();
+  hallCeiling.name = '大雄宝殿可隐去的藻井和梁架';
+  world.add(hallCeiling);
+  mainRoofDetails.push(hallCeiling);
   box(0, 5.95, -1.78, 11.8, .17, .24, hallWood);
   for (const z of [-21.3, -16.7, -12.1, -7.5, -1.7]) {
-    box(0, 6.2, z, 25, 0.34, 0.3, palette.woodDark);
-    box(0, 6.42, z, 24.7, 0.09, 0.4, palette.gold);
+    box(0, 6.2, z, 25, 0.34, 0.3, palette.woodDark, hallCeiling);
+    box(0, 6.42, z, 24.7, 0.09, 0.4, palette.gold, hallCeiling);
   }
-  for (const x of [-9.1, -4.55, 0, 4.55, 9.1]) box(x, 6.16, -12, 0.18, 0.23, 19.6, palette.wood);
-  const ceilingRing = mesh(new THREE.TorusGeometry(2.15, 0.07, 5, 40), palette.gold, 0, 6.03, -11.8);
+  for (const x of [-9.1, -4.55, 0, 4.55, 9.1]) box(x, 6.16, -12, 0.18, 0.23, 19.6, palette.wood, hallCeiling);
+  const ceilingRing = mesh(new THREE.TorusGeometry(2.15, 0.07, 5, 40), palette.gold, 0, 6.03, -11.8, hallCeiling);
   ceilingRing.rotation.x = Math.PI / 2;
   for (let petal = 0; petal < 8; petal += 1) {
     const angle = petal * Math.PI / 4;
-    const carving = sphere(Math.cos(angle) * 0.85, 6.0, -11.8 + Math.sin(angle) * 0.85, 0.55, palette.goldLight);
+    const carving = sphere(Math.cos(angle) * 0.85, 6.0, -11.8 + Math.sin(angle) * 0.85, 0.55, palette.goldLight, hallCeiling);
     carving.scale.set(1.5, 0.12, 0.65);
     carving.rotation.y = -angle;
   }
   roof(0, -12, 30, 23, 6.4, 2.2);
   for (const z of [-20.1, -5.5]) {
-    box(0, 7.6, z, 23.7, 0.6, 0.25, tealTimber);
-    for (let x = -11.4; x <= 11.4; x += 0.76) box(x, 7.6, z + (z > -12 ? 0.15 : -0.15), 0.07, 0.65, 0.07, hallWood);
+    box(0, 7.6, z, 23.7, 0.6, 0.25, tealTimber, hallCeiling);
+    for (let x = -11.4; x <= 11.4; x += 0.76) box(x, 7.6, z + (z > -12 ? 0.15 : -0.15), 0.07, 0.65, 0.07, hallWood, hallCeiling);
   }
-  for (const x of [-11.8, 11.8]) box(x, 7.6, -12.8, 0.25, 0.6, 14.6, tealTimber);
+  for (const x of [-11.8, 11.8]) box(x, 7.6, -12.8, 0.25, 0.6, 14.6, tealTimber, hallCeiling);
+  batchMovingGroup(hallCeiling);
   roof(0, -12.8, 24.5, 15.5, 7.9, 1.45);
   const mainPlaque = new THREE.Group();
   mainPlaque.name = '大雄宝殿门楣匾额';
@@ -612,17 +629,7 @@ export function createTempleEnvironment(scene: THREE.Scene): {
     pad.rotation.x = -Math.PI / 2;
     pad.rotation.z = angle;
     pad.castShadow = false;
-    if (i % 2 === 0) {
-      cylinder(x, 0.13, z, 0.018, 0.018, 0.15, palette.leafDark, world, 4);
-      for (let j = 0; j < 6; j++) {
-        const petalAngle = (j / 6) * Math.PI * 2;
-        const petal = sphere(x + Math.cos(petalAngle) * 0.08, 0.23, z + Math.sin(petalAngle) * 0.08, 0.1, palette.pink);
-        petal.scale.set(0.65, 1.2, 0.65);
-        petal.rotation.z = -Math.cos(petalAngle) * 0.45;
-        petal.rotation.x = Math.sin(petalAngle) * 0.45;
-      }
-      sphere(x, 0.25, z, 0.045, palette.goldLight);
-    }
+    if (i % 2 === 0) world.add(paperArt.bloom(x, .072, z, .35 + i * .017, .18 + i * .018, i));
   }
   const fishSchool = createFishSchool({
     name: '莲池 · 十六尾锦鲤', count: 16, capacity: 16,
@@ -720,16 +727,14 @@ export function createTempleEnvironment(scene: THREE.Scene): {
   // Low laminated planters leave the central walk and every cushion clear.
   for (const side of [-1, 1]) for (const [index, z] of [6.0, 12.2, 16.3].entries()) {
     const x = side * (index === 2 ? 7.8 : 3.5);
-    box(x, .065, z, 1.15, .07, .76, palette.stone);
-    box(x, .106, z, 1.03, .04, .64, palette.stoneLight);
-    for (let stem = 0; stem < 3; stem++) {
-      const herb = paper.tree((index + stem + (side > 0 ? 1 : 0)) % 4);
-      herb.position.set(x + (stem - 1) * .24, .126, z + Math.sin(stem * 2.9) * .14);
-      herb.scale.set(.10 + .012 * (stem % 2), .16 + .02 * (stem % 2), .10);
-      herb.rotation.y = stem * 1.1;
-      world.add(herb);
-    }
+    carvedStone(x, .077, z, 1.35, .13, .96, palette.stone);
+    carvedStone(x, .146, z, 1.28, .075, .89, palette.stoneLight);
+    box(x, .19, z, 1.12, .02, .73, palette.grassDark);
+    for (const [flower, [dx, dz, size, height]] of [
+      [-.37, -.18, .31, .30], [.11, -.23, .30, .37], [.36, .02, .25, .22], [-.16, .22, .26, .24], [.14, .19, .18, .20],
+    ].entries()) world.add(paperArt.bloom(x + dx, .20, z + dz, size, height, index + flower + (side > 0 ? 2 : 0)));
   }
+  world.add(paperArt.petals);
 
   // The outer garden adds clear destinations without dense decorative geometry.
   cylinder(16, 0.025, 5, 3.2, 3.2, 0.05, palette.path, world, 28);
@@ -795,6 +800,8 @@ export function createTempleEnvironment(scene: THREE.Scene): {
   }
   box(0, 3.15, 22.5, 6.3, 0.35, 0.35, palette.woodDark);
   roof(0, 22.5, 7.5, 2.4, 3.35, 0.65);
+  world.add(paperArt.frieze(0, 3.17, 22.64, 4.7, .42));
+  world.add(paperArt.frieze(0, 3.17, 22.36, 4.7, .42).rotateY(Math.PI));
   lanterns.push(lantern(-2.05, 2.55, 22.5, 0.85), lantern(2.05, 2.55, 22.5, 0.85));
 
   // Small, deterministic ground details keep the garden tactile and lightweight.
@@ -814,7 +821,7 @@ export function createTempleEnvironment(scene: THREE.Scene): {
 
   const mountain = createTempleMountain();
   world.add(mountain.group);
-  const prayerZones = createPrayerZones();
+  const prayerZones = createPrayerZones(paperArt);
   world.add(prayerZones.group);
   colliders.push(...prayerZones.colliders);
   const fortuneTowers = createFortuneTowers();
@@ -926,6 +933,7 @@ export function createTempleEnvironment(scene: THREE.Scene): {
       if (kind === 'lamp') lampUntil = now + 90_000;
     },
     animate(t: number) {
+      paperArt.animate(t);
       scenicAreas.animate(t);
       prayerZones.animate(t);
       fortuneTowers.animate(t);
@@ -990,6 +998,7 @@ export function createTempleEnvironment(scene: THREE.Scene): {
       for (const surface of materials) surface.dispose();
       for (const texture of textures) texture.dispose();
       architecturalTextures.dispose();
+      paperArt.dispose();
       paper.dispose();
       stock.dispose();
     },

@@ -43,6 +43,9 @@ export function createSacredArt(): {
   const petalShape = new THREE.SphereGeometry(1, 10, 6);
   const haloPaper = surface("#b68158", { vertexColors: true });
   const haloCore = surface("#d2ac6c", { vertexColors: true });
+  const lotusShade = surface("#a36c4b", { vertexColors: true });
+  const lotusLight = surface("#e1bb75", { vertexColors: true });
+  const lotusVein = surface("#f1d29b", { vertexColors: true });
   geometries.add(rounded);
   geometries.add(faceShape);
   geometries.add(petalShape);
@@ -80,21 +83,41 @@ export function createSacredArt(): {
     return mesh(new THREE.LatheGeometry(profile.map(([radius, height]) => new THREE.Vector2(radius, height)), segments), material, parent, ...point);
   }
 
+  function petalOutline(halfWidth: number, height: number) {
+    const cut = new THREE.Shape();
+    cut.moveTo(0, 0);
+    cut.quadraticCurveTo(-halfWidth * 1.44, height * .24, -halfWidth, height * .58);
+    cut.quadraticCurveTo(-halfWidth * .74, height * .80, 0, height);
+    cut.quadraticCurveTo(halfWidth * .74, height * .80, halfWidth, height * .58);
+    cut.quadraticCurveTo(halfWidth * 1.44, height * .24, 0, 0);
+    return cut;
+  }
+
+  const basePetal = cutPaperGeometry(petalOutline(.42, 1), .08);
+  const inlayPetal = cutPaperGeometry(petalOutline(.24, .78), .018);
+  for (const leaf of [basePetal, inlayPetal]) {
+    const positions = leaf.getAttribute("position");
+    for (let index = 0; index < positions.count; index++) {
+      const x = positions.getX(index), y = positions.getY(index);
+      positions.setZ(index, positions.getZ(index) + y * y * .20 - Math.abs(x) * .26);
+    }
+    leaf.computeVertexNormals();
+  }
   function lotusBase(parent: THREE.Object3D, radius: number, top: number, petalCount: number) {
     lathe(parent, palette.bronze, [0, 0.46, 0], [[0, 0], [radius * 1.03, 0], [radius * 1.08, 0.04], [radius * 1.08, 0.12], [radius * 1.02, 0.20], [0, 0.20]], 28);
     cylinder(parent, palette.gold, [0, 0.75, 0], radius * 0.94, radius * 1.02, 0.18, 24);
     for (let tier = 0; tier < 2; tier += 1) {
       for (let index = 0; index < petalCount; index += 1) {
         const angle = (index + tier * 0.5) * Math.PI * 2 / petalCount;
-        const distance = radius * (tier === 0 ? 0.75 : 0.63);
-        const petal = oval(parent, tier === 0 ? palette.gold : palette.goldLight,
-          [Math.sin(angle) * distance, 0.88 + tier * 0.20, Math.cos(angle) * distance],
-          [radius * 0.26, 0.19, radius * 0.40], petalShape);
-        petal.rotation.y = angle;
-        petal.rotation.x = tier === 0 ? 0.22 : -0.30;
-        const midrib = curve(parent, palette.goldLight, [[0, 0.04, -radius * 0.24], [0, 0.19, 0], [0, 0.05, radius * 0.25]], 0.009, 6);
-        midrib.position.copy(petal.position);
-        midrib.rotation.copy(petal.rotation);
+        const distance = radius * (tier === 0 ? .79 : .68);
+        const layer = new THREE.Group();
+        layer.position.set(Math.sin(angle) * distance, .74 + tier * .23, Math.cos(angle) * distance);
+        layer.rotateY(angle);
+        layer.rotateX(tier === 0 ? 1.10 : .66);
+        layer.scale.set(radius * .48, .47 + radius * .14 - tier * .08, .68);
+        parent.add(layer);
+        mesh(basePetal, tier === 0 ? lotusShade : lotusLight, layer);
+        mesh(inlayPetal, tier === 0 ? lotusLight : lotusVein, layer, 0, .081, .078);
       }
     }
     cylinder(parent, palette.goldLight, [0, top - 0.06, 0], radius * 0.72, radius * 0.84, 0.12, 24);
@@ -125,6 +148,13 @@ export function createSacredArt(): {
     opening.absarc(0, 0, radius * .875, 0, Math.PI * 2, true);
     ribbon.holes.push(opening);
     mesh(cutPaperGeometry(ribbon, .035), haloCore, parent, 0, centerY, depth - .057);
+    const haloPetal = cutPaperGeometry(petalOutline(.22, .76), .027);
+    for (let index = 0; index < lobes; index++) {
+      const angle = Math.PI * 2 * index / lobes;
+      const print = mesh(haloPetal, lotusVein, parent, Math.sin(angle) * radius * .81, centerY + Math.cos(angle) * radius * .81, depth - .016);
+      print.rotation.z = -angle;
+      print.scale.setScalar(radius * .19);
+    }
     mesh(new THREE.TorusGeometry(radius, 0.055, 6, 40), palette.goldLight, parent, 0, centerY, depth);
     mesh(new THREE.TorusGeometry(radius * 0.91, 0.026, 5, 36), palette.bronze, parent, 0, centerY, depth - 0.025);
     for (const side of [-1, 1]) {

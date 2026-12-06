@@ -43,6 +43,9 @@ export function createMonk(color = 0xa87150): {
   const earInside = material(0xdcb096, .88);
   const blush = material(0xdba18d, .94);
   const robe = material(color, .91);
+  const printedRobe = robe.clone();
+  printedRobe.vertexColors = true;
+  materials.add(printedRobe);
   const robeFold = material(new THREE.Color(color).lerp(new THREE.Color(0x70442f), .28).getHex());
   const robeLight = material(new THREE.Color(color).lerp(new THREE.Color(0xffdca0), .27).getHex());
   const ricePaper = material(0xf7dfb6);
@@ -50,7 +53,7 @@ export function createMonk(color = 0xa87150): {
   const copperInk = material(0xa76b40);
   copperInk.vertexColors = true;
   const sash = material(0xedddba, .96);
-  const ink = material(0x4d463e);
+  const ink = material(0x433029);
   const sandal = material(0x735a43, .92);
   const woodLight = material(0xc6925c);
 
@@ -97,17 +100,28 @@ export function createMonk(color = 0xa87150): {
   torso.position.y = 0.45;
   motionRig.add(torso);
 
-  // The robe is a folded shell with a hard lower turn, layered collar and a printed back pleat.
-  crease(torso, robe, 0, 0.12, 0, 0.28, 0.29, 0.205);
+  // A narrow shoulder, broad fold at the elbow and alternating panels make the robe read as cardstock.
+  const chestProfile = [[0, -.13], [.183, -.10], [.25, -.015], [.275, .09], [.268, .20], [.216, .316], [.155, .37], [.092, .402], [0, .408]];
+  const chest = new THREE.LatheGeometry(chestProfile.map(([radius, y]) => new THREE.Vector2(radius, y)), 12);
+  const chestColors: number[] = [];
+  const chestUV = chest.getAttribute("uv");
+  for (let i = 0; i < chestUV.count; i++) {
+    const angle = Math.round(chestUV.getX(i) * 12);
+    const shade = [.98, .93, .80, .89, .99, .88, .80, .92, .99, .93, .82, .89][angle % 12];
+    chestColors.push(shade, shade * .965, shade * .91);
+  }
+  chest.setAttribute("color", new THREE.Float32BufferAttribute(chestColors, 3));
+  mesh(chest, printedRobe, torso).scale.z = .73;
   const hemProfile = [[0, -.135], [.24, -.135], [.275, -.115], [.288, -.07], [.28, .015], [.25, .12], [.22, .17], [0, .17]];
   const skirt = mesh(new THREE.LatheGeometry(hemProfile.map(([radius, height]) => new THREE.Vector2(radius, height)), 12), robe, torso);
   skirt.name = "rounded-cloth-hem";
   skirt.scale.z = 0.76;
   crease(torso, sash, 0, 0.377, 0.045, 0.16, 0.07, 0.12);
   mesh(new THREE.LatheGeometry([[.243, -.135], [.249, -.143], [.278, -.119], [.281, -.103]].map(([r, y]) => new THREE.Vector2(r, y)), 12), robeFold, skirt);
+  // The back seam broadens into two deliberately cut flaps above the hem.
   for (const side of [-1, 1]) {
-    line(torso, [[side * .093, .335, -.125], [side * .107, .243, -.177], [side * .073, .09, -.207], [side * .105, -.085, -.207]], .009, robeFold);
-    line(torso, [[side * .108, .33, -.127], [side * .12, .237, -.179], [side * .087, .083, -.205], [side * .121, -.082, -.199]], .004, robeLight);
+    line(torso, [[side * .16, .315, -.147], [side * .103, .24, -.183], [side * .035, .148, -.222], [side * .065, .034, -.228], [side * .104, -.095, -.208]], .015, robeFold);
+    line(torso, [[side * .157, .317, -.153], [side * .096, .241, -.194], [side * .026, .147, -.229], [side * .053, .033, -.233], [side * .092, -.092, -.216]], .006, robeLight);
   }
   for (const side of [-1, 1]) {
     line(torso, [[side * .125, .39, .08], [side * .09, .35, .15], [side * .025, .30, .20]], .011, sash);
@@ -179,12 +193,15 @@ export function createMonk(color = 0xa87150): {
     const x = headPositions.getX(index) / .282;
     const y = headPositions.getY(index) / .282;
     const z = headPositions.getZ(index) / .282;
-    const lowerShade = (1 - y) * .046;
+    const lowerShade = (1 - y) * .037;
     const cheek = Math.exp(-((Math.abs(x) - .55) ** 2 / .038 + (y + .22) ** 2 / .026)) * Math.max(0, z);
-    const warmEdge = Math.max(0, Math.abs(x) - .46) * .14;
+    const warmEdge = Math.max(0, Math.abs(x) - .46) * .20;
+    headPositions.setX(index, x * .282 * (1 - .14 * Math.max(0, -y - .22)));
+    headPositions.setZ(index, .282 * z * (1 - .055 * Math.max(0, -z)));
     headColors.push(1 - lowerShade * .28, 1 - lowerShade - cheek * .15 - warmEdge, 1 - lowerShade * 1.4 - cheek * .2 - warmEdge);
   }
   headGeometry.setAttribute("color", new THREE.Float32BufferAttribute(headColors, 3));
+  headGeometry.computeVertexNormals();
   const headMesh = mesh(headGeometry, faceSurface, head);
   headMesh.name = "folded-paper-monk-face";
   headMesh.scale.set(1, 1.04, 0.94);
@@ -197,11 +214,28 @@ export function createMonk(color = 0xa87150): {
   const cheekGeometry = cutPaperGeometry(cheek, .009);
   blush.vertexColors = true;
 
-  // Cut-paper cheeks and ink strokes sit on the face, tracking the original animated head.
+  // Pressed ink appears on curved, die-cut eyelids, carried by the same head as the paper cheeks.
+  const eyeShape = new THREE.Shape();
+  eyeShape.moveTo(-.028, -.005);
+  eyeShape.quadraticCurveTo(-.018, .029, .003, .026);
+  eyeShape.quadraticCurveTo(.028, .024, .028, -.007);
+  eyeShape.quadraticCurveTo(.02, -.023, -.005, -.023);
+  eyeShape.quadraticCurveTo(-.024, -.021, -.028, -.005);
+  const eyePaper = cutPaperGeometry(eyeShape, .005);
+  const eyeGlint = new THREE.CircleGeometry(.006, 6);
+  const eyes: THREE.Group[] = [];
   for (const side of [-1, 1]) {
     const eyeX = side * 0.094;
-    line(head, [[eyeX - .038, .007, .254], [eyeX, -.007, .268], [eyeX + .038, .007, .254]], .008, ink);
-    line(head, [[eyeX - .036, .051, .246], [eyeX, .064, .259], [eyeX + .033, .054, .247]], .005, ink);
+    const lid = new THREE.Group();
+    lid.position.set(eyeX, .007, .252);
+    lid.rotation.y = side * .35;
+    head.add(lid);
+    const print = mesh(eyePaper, ink, lid);
+    print.castShadow = false;
+    const highlight = mesh(eyeGlint, sash, lid, -.006, .012, .006);
+    highlight.castShadow = false;
+    eyes.push(lid);
+    line(head, [[eyeX - .034, .052, .246], [eyeX, .065, .259], [eyeX + .032, .053, .247]], .006, ink);
     const cheekLayer = mesh(cheekGeometry, blush, head, side * .156, -.068, .206);
     cheekLayer.rotation.set(.16, side * .57, side * -.13);
     line(head, [[side * .304, .019, .052], [side * .313, -.004, .055], [side * .302, -.026, .052]], .003, earInside);
@@ -231,7 +265,12 @@ export function createMonk(color = 0xa87150): {
   sealMark.quadraticCurveTo(.008, .012, .006, -.002);
   sealMark.quadraticCurveTo(.012, .006, .023, .013);
   sealMark.quadraticCurveTo(.033, -.004, 0, -.021);
-  mesh(cutPaperGeometry(sealMark, .003), ricePaper, seal, 0, .002, .011);
+  const sealMarkGeometry = cutPaperGeometry(sealMark, .003);
+  mesh(sealMarkGeometry, ricePaper, seal, 0, .002, .011);
+  const backSeal = mesh(seal.geometry, copperInk, torso, 0, .176, -.219);
+  backSeal.rotation.y = Math.PI;
+  backSeal.scale.setScalar(1.20);
+  mesh(sealMarkGeometry, ricePaper, backSeal, 0, .002, .011);
 
   const arms: THREE.Group[] = [];
   const palms: THREE.Mesh[] = [];
@@ -549,6 +588,9 @@ export function createMonk(color = 0xa87150): {
     skirt.scale.set(1, 1, 0.76);
     crossingSash.rotation.set(-0.1, 0, 0.6);
     head.rotation.set(0, 0, walking ? sway * 0.025 : Math.sin(t * 1.1 + animationPhase) * 0.018);
+    const blink = Math.max(0, 1 - Math.abs((t + (color % 257) / 105) % 5.1 - 4.4) / .12);
+    const calm = action === "meditate" || action === "prayer" || action === "bow" || action === "chantSit";
+    for (const eye of eyes) eye.scale.y = calm ? .18 : 1 - .82 * blink;
     for (let index = 0; index < 2; index += 1) {
       const side = index === 0 ? -1 : 1;
       arms[index].rotation.set(walking ? sway * side * 0.48 : -0.12, 0, side * 0.12);

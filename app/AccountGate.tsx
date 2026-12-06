@@ -17,8 +17,8 @@ function AccountTemplePreview() {
     let dispose = () => {};
     void (async () => {
       try {
-        const [T, { acquirePaperGrain, finishPaper }, { createPaperCourtyard, paperRidgeGeometry }, { createMonk }] = await Promise.all([
-          import("three"), import("./three/paperStock"), import("./three/paperCourtyard"), import("./three/monk"),
+        const [T, { acquirePaperGrain, finishPaper }, { createPaperCourtyard, paperRidgeGeometry }, { createPaperTempleArt }, { createMonk }] = await Promise.all([
+          import("three"), import("./three/paperStock"), import("./three/paperCourtyard"), import("./three/paperTempleArt"), import("./three/monk"),
         ]);
         if (!alive || !host.current) return;
         const container = host.current;
@@ -33,8 +33,8 @@ function AccountTemplePreview() {
         container.appendChild(renderer.domElement);
         const scene = new T.Scene();
         const camera = new T.PerspectiveCamera(32, 1, .1, 80);
-        camera.position.set(10, 9.5, 13);
-        camera.lookAt(0, 1.1, 0);
+        camera.position.set(7, 8.2, 14.3);
+        camera.lookAt(0, 1.43, .35);
         const geometries = new Set<THREE.BufferGeometry>();
         const materials = new Set<THREE.Material>();
         const cleanups: (() => void)[] = [];
@@ -52,13 +52,14 @@ function AccountTemplePreview() {
         };
         const stock = acquirePaperGrain();
         const paper = createPaperCourtyard();
-        cleanups.push(stock.dispose, paper.dispose);
+        const templeArt = createPaperTempleArt(stock.texture);
+        cleanups.push(stock.dispose, paper.dispose, templeArt.dispose);
         const surface = (color: string, roughness = .88) => {
           const material = finishPaper(new T.MeshStandardMaterial({ color, roughness }), stock.texture);
           materials.add(material);
           return material;
         };
-        const jade = surface("#395d59");
+        const jade = surface("#3e725d");
         const tile = surface("#6e8c7d");
         const timber = surface("#a25140");
         const darkWood = surface("#684438");
@@ -122,7 +123,10 @@ function AccountTemplePreview() {
             for (const offset of [-.12, 0, .12]) box(x + side * 1.14 * scale + offset * scale, 1.55 * scale, z + 1.14 * scale, .025, .44 * scale, .025, darkWood);
           }
           box(x, 2.6 * scale + .42, z + 1.08 * scale, 3.2 * scale, .14, .16, timber);
-          box(x, 2.35 * scale + .4, z + 1.17 * scale, .9 * scale, .3 * scale, .08, darkWood);
+          scene.add(templeArt.frieze(x, 2.52 * scale + .4, z + 1.15 * scale, 3.1 * scale, .30 * scale));
+          for (const side of [-1, 1]) {
+            scene.add(templeArt.banner(x + side * 1.3 * scale, 2.25 * scale + .4, z + 1.17 * scale, .28 * scale, .64 * scale));
+          }
           roof(x, z, 4 * scale, 3.2 * scale, 2.72 * scale + .4, .8 * scale);
           for (let step = 0; step < 3; step++) box(x, .06 + step * .07, z + 1.7 * scale - step * .25, 1.6 * scale, .12 + step * .14, .38, stone);
         }
@@ -142,7 +146,10 @@ function AccountTemplePreview() {
           tree.scale.setScalar(scale);
           scene.add(tree);
         }
-        const hostMonk = createMonk(0xbd744c);
+        for (const side of [-1, 1]) for (let i = 0; i < 4; i++) {
+          scene.add(templeArt.bloom(side * (1.15 + i * .21), .22, 2.9 + (i % 3) * .38, .28 + (i % 2) * .06, .20 + i * .052, i + (side === 1 ? 2 : 0)));
+        }
+        const hostMonk = createMonk(0xb65e42);
         hostMonk.group.position.set(.10, .254, 2.74);
         hostMonk.group.rotation.y = .54;
         hostMonk.group.scale.setScalar(1.45);

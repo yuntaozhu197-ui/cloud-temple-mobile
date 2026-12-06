@@ -2,8 +2,9 @@
   --card-stock: #f7ebcf url("/art/yunjian-stock.png") top left / 160px 160px repeat;
   --card-edge: #b9a07a;
   --card-brass: #aa7952;
-  --card-jade: #35574f;
-  --card-ink: #48352c;
+  --card-jade: #315b51;
+  --card-ink: #46362b;
+  --card-red: #8f4e3d;
   --card-radius: 6px 12px 7px 9px;
   --card-depth: 0 3px 0 #d9c39b, 0 4px 0 #a98765, 0 10px 20px #4b312537;
   --sheet-depth: inset 0 0 0 4px #f8eed7, inset 0 0 0 5px #be996250,
@@ -13,8 +14,8 @@
 
 body .account-gate {
   background:
-    radial-gradient(ellipse at 30% 23%, #7b8b69 0%, transparent 57%),
-    linear-gradient(147deg, #57746a, #294d49);
+    radial-gradient(ellipse at 25% 16%, #afaa7e 0%, transparent 51%),
+    linear-gradient(148deg, #688172, #294d49);
 }
 
 body .account-card,
@@ -78,7 +79,7 @@ body :is(.duty-activity-stage, .odd-opening-scene, .temple-cat-modal-portrait,
   --hud-surface: #f7ebcf;
 }
 
-body .temple-game :is(.game-brand, .hud-button, .game-menu, .game-action-dock, .practice-toggle,
+body .temple-game :is(.hud-button, .game-menu, .game-action-dock, .practice-toggle,
   .temple-cat-launcher, .temple-rubbing-hud, .woodfish-shortcut, .world-nav-buttons > button,
   .world-landmarks > [role="group"]) {
   color: var(--card-ink);
@@ -90,13 +91,26 @@ body .temple-game :is(.game-brand, .hud-button, .game-menu, .game-action-dock, .
 }
 
 body .temple-game .game-brand h1 {
-  color: var(--card-ink);
+  color: #fcf0d2;
   font-family: var(--paper-heading);
 }
 
+body .temple-game .game-brand {
+  background: linear-gradient(162deg, #436653, #274b43) !important;
+  outline: 1px solid #cab07b;
+  outline-offset: -3px;
+  border-radius: var(--card-radius) !important;
+  border-color: #304d3f;
+  box-shadow: inset 0 1px 0 #9bab83, 0 3px #253e35, 0 8px 18px #3b322746 !important;
+}
+
+body .temple-game .game-brand span {
+  color: #f2d8ab;
+}
+
 body .temple-game .game-brand > svg {
-  color: #9f563c;
-  filter: drop-shadow(0 1px 0 #f9dfad);
+  color: #edc78d;
+  filter: drop-shadow(0 1px 0 #254539);
 }
 
 body .temple-game .world-hotspot {
@@ -125,6 +139,14 @@ body .temple-game .world-joystick > button > span:last-child {
 
 body .temple-game .woodfish-shortcut.is-active {
   background: #d9b78d !important;
+}
+
+body .temple-game .world-nav-buttons > button:first-child {
+  color: var(--card-red) !important;
+}
+
+body .temple-game .world-zoom-controls > button {
+  color: var(--card-jade);
 }
 
 body .account-form input,

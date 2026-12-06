@@ -210,8 +210,8 @@ export default function TempleWorld(props: WorldProps) {
         camera.position.set(Math.sin(yaw) * cameraRadius, cameraHeight, 9 + Math.cos(yaw) * cameraRadius);
         camera.lookAt(cameraTarget);
 
-        const skyLight = new T.HemisphereLight(0xfff4df, 0x9e9c7b, 1.57);
-        const sunlight = new T.DirectionalLight(0xffe5ba, 2.7);
+        const skyLight = new T.HemisphereLight(0xfff5e6, 0x969881, 1.57);
+        const sunlight = new T.DirectionalLight(0xffe7c6, 2.7);
         sunlight.position.set(-44, 62, 31);
         const fill = new T.DirectionalLight(0xe0ebe0, .67);
         fill.position.set(17, 10, 35);
@@ -291,7 +291,7 @@ export default function TempleWorld(props: WorldProps) {
         abbot = createMysteriousAbbot();
         abbot.group.visible = false;
         scene.add(abbot.group);
-        local = createMonk(0xbd744c);
+        local = createMonk(0xb65e42);
         scene.add(local.group);
         local.group.position.set(0, 0, 9);
         local.group.rotation.y = 0;
@@ -1752,9 +1752,11 @@ export default function TempleWorld(props: WorldProps) {
             }
             const overview = clamp((zoomScale - 1.55) / 1.65, 0, 1);
             const overviewWidth = 1 + overview * (clamp(0.9 / camera.aspect, 1, 2.4) - 1);
-            const mapHeight = (mobile ? 19 : 24) * zoomScale * (1 + overview * 0.95) * overviewWidth;
+            const mapHeight = (mobile ? 17.5 : 21.5) * zoomScale * (1 + overview * 0.95) * overviewWidth;
+            const frontage = visibleCat ? 0 : 2.8 * (1 - overview);
             cameraTarget.copy(mapFocus);
-            camera.position.set(mapFocus.x, mapFocus.y + mapHeight, mapFocus.z + mapHeight * 0.7);
+            cameraTarget.z -= frontage;
+            camera.position.set(mapFocus.x, mapFocus.y + mapHeight, cameraTarget.z + mapHeight * 0.92);
           } else if (firstPerson) {
             const eyeHeight = pose === "idle" ? 1.1 : 0.85;
             firstPersonHeight += (eyeHeight - firstPersonHeight) * Math.min(1, dt * 8);

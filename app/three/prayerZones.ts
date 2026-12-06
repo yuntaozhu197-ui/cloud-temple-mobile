@@ -3,11 +3,12 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { TempleRoom } from "./detachedHalls";
 import { TEMPLE_LAYOUT } from "../templeLayout";
 import { createArchitecturalTextures, createBracketArmGeometry } from "./architecturalMaterials";
+import type { createPaperTempleArt } from "./paperTempleArt";
 
 type Collider = { minX: number; maxX: number; minZ: number; maxZ: number };
 
 /** Independent inner-courtyard shrines and a lantern tower beside the southern garden. */
-export function createPrayerZones() {
+export function createPrayerZones(paperArt?: Pick<ReturnType<typeof createPaperTempleArt>, "frieze" | "banner" | "bloom">) {
   const group = new THREE.Group();
   group.name = "观音殿 · 文殊殿 · 长明灯塔";
   const staticGroup = new THREE.Group();
@@ -271,6 +272,15 @@ export function createPrayerZones() {
     for (const part of plaqueParts) details.add(part);
     box(x, 5.73, 34.17, 10.8, .36, .12, tile, details);
     for (const y of [5.59, 5.87]) box(x, y, 34.245, 10.8, .027, .025, gold, details);
+    if (paperArt) {
+      for (const bay of [-3.58, 0, 3.58]) details.add(paperArt.frieze(x + bay, 5.76, 34.25, 3.30, .43));
+      for (const side of [-1, 1]) {
+        staticGroup.add(paperArt.banner(x + side * 4.12, 4.13, 34.18, .54, .86));
+        for (let i = 0; i < 3; i++) {
+          staticGroup.add(paperArt.bloom(x + side * (3.08 + .34 * i), .06, 34.77 + .2 * (i % 2), .24 + .04 * i, .18 + .07 * i, hall.guanyin ? i : i + 2));
+        }
+      }
+    }
     for (const side of [-1, 1]) {
       box(x + side * 4.1, 5.72, 34.245, 1.85, .16, .02, tileLight, details);
       for (const offset of [-.5, 0, .5]) {
@@ -287,8 +297,10 @@ export function createPrayerZones() {
     batch(roofs);
     // Roof material opacity is controlled per room by the existing camera occlusion logic.
     for (const roofMesh of roofs.children as THREE.Mesh[]) {
-      roofMesh.material = tile.clone();
-      materials.add(roofMesh.material as THREE.Material);
+      const roofSurface = tile.clone();
+      if (paperArt) roofSurface.color.set(hall.guanyin ? "#3d6a5c" : "#405368");
+      roofMesh.material = roofSurface;
+      materials.add(roofSurface);
     }
     batch(details);
     roofs.position.z = offsetZ;

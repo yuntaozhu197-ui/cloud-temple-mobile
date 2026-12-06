@@ -132,6 +132,34 @@ export function createPaperCourtyard() {
     }
   });
   tiles?.repeat.set(4, 4);
+  const path = print(256, ctx => {
+    ctx.fillStyle = "#ecdfc7";
+    ctx.fillRect(0, 0, 256, 256);
+    for (const [x, width, tone] of [[0, 16, "#b09d78"], [240, 16, "#b09d78"], [19, 5, "#f9edd4"], [232, 5, "#f9edd4"]] as const) {
+      ctx.fillStyle = tone;
+      ctx.fillRect(x, 0, width, 256);
+    }
+    for (const [y, tone] of [[2, "#a790685d"], [6, "#f8ebd4"], [248, "#c4ad8c55"]] as const) {
+      ctx.fillStyle = tone;
+      ctx.fillRect(18, y, 220, 3);
+    }
+    for (const x of [27, 216]) for (let y = 0; y < 256; y += 32) {
+      ctx.strokeStyle = "#b4a17e";
+      ctx.lineWidth = 2;
+      ctx.stroke(new Path2D(`M${x} ${y + 28}v-22h14v15h-9v-8h5`));
+    }
+    ctx.translate(128, 128);
+    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = "#a98d6366";
+    ctx.fillStyle = "#f2e6cc";
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 32, 47, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = "#a98d6388";
+    ctx.stroke(new Path2D("M0 -31Q-22-14-8 10Q-23-4-24 2Q-18 20 0 20Q18 20 24 2Q23-4 8 10Q22-14 0-31ZM-13 25H13"));
+  });
+  path?.repeat.set(1, 8);
   const ground = print(256, ctx => {
     ctx.fillStyle = "#eeead2";
     ctx.fillRect(0, 0, 256, 256);
@@ -174,7 +202,7 @@ export function createPaperCourtyard() {
     }
   });
   return {
-    tiles, ground, roof, water,
+    tiles, path, ground, roof, water,
     tree(variant: number) {
       const group = new THREE.Group();
       group.name = "花枝插片";
