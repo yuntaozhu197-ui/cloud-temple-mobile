@@ -72,7 +72,7 @@ export class Match{
  this.nav=routes??=navData();this.event=event
  }
  start(weapon,difficulty,nick=0,roster=null){
- this.level=difficulty;this.time=0;this.left=LIMIT;this.score=[0,0];this.done=false;this.online=!!roster
+ this.level=difficulty;this.time=0;this.left=LIMIT;this.score=[0,0];this.done=false;this.online=!!roster;this.past=[]
  let list=lineup(nick)
  this.actors=list.map((n,id)=>{
  let slot=roster?.[id]
@@ -98,7 +98,13 @@ export class Match{
  if(a.dead||a.mag>=w.cap||a.reload>0)return
  a.reload=w.reload;this.event('reload',a)
  }
- shoot(a,target=null,visualOnly=false){
+ // A short, bounded history lets the server judge moving avatars at the
+ // displayed time. Current walls, life state and spawn protection still apply.
+ remember(){
+  this.past.push({time:this.time,rows:this.actors.map(({x,y,z,eye,dead,deaths})=>({x,y,z,eye,dead,deaths}))})
+  if(this.past.length>11)this.past.shift()
+ }
+ shoot(a,target=null,visualOnly=false,seen=null){
  if(a.cool>0||a.reload>0||a.dead)return
  if(a.mag<=0){this.load(a);return}
  let w=guns[a.weapon]
@@ -116,7 +122,11 @@ export class Match{
  let s=(.45+.04*d+target.move*.079)/accuracy
  main=V(target.x+(rd()-.5)*s*2-x,target.y+target.eye-.25+(rd()-.5)*s*1.55-y,target.z+(rd()-.5)*s*2-z).normalize()
  }
- let hits=new Map()
+ let hits=new Map(),frame
+ if(seen!=null&&!target&&!visualOnly&&this.past.length){
+  const stamp=clamp(seen,this.time-.32,this.time)
+  frame=this.past.reduce((prev,v)=>abs(v.time-stamp)<abs(prev.time-stamp)?v:prev)
+ }
  for(let i=0;i<rounds;i++){
  const s=w.spread*(1-(rounds>1?.17:.96)*a.aim)*(1+a.move*.55+(a.vy!==0?1.5:0))
  const angle=rd()*6.28,dr=rounds>1?s*Math.sqrt(i/rounds):rd()*s
@@ -124,14 +134,16 @@ export class Match{
  let length=trace(x,y,z,dir.x,dir.y,dir.z,82),victim,head=false
  for(let t of this.actors){
  if(a.team===t.team||t.dead)continue
- let dx=t.x-x,dz=t.z-z,sc=dir.x**2+dir.z**2,d=(dx*dir.x+dz*dir.z)/sc
+ const pose=frame?.rows[t.id]||t
+ if(pose.dead||t.deaths!==pose.deaths)continue
+ let dx=pose.x-x,dz=pose.z-z,sc=dir.x**2+dir.z**2,d=(dx*dir.x+dz*dir.z)/sc
  let dd=(dx-dir.x*d)**2+(dz-dir.z*d)**2
  if(dd>.43**2)continue
  let enter=max(.01,d-sqrt((.43**2-dd)/sc)),exit=d+sqrt((.43**2-dd)/sc)
  if(exit<=0||enter>=length)continue
- let h=y+dir.y*clamp(d,enter,exit)-t.y
- if(h<0||h>t.eye+.38||h>t.eye+.015&&dd>.26**2)continue
- length=enter;victim=t;head=h>=t.eye-.008
+ let h=y+dir.y*clamp(d,enter,exit)-pose.y
+ if(h<0||h>pose.eye+.38||h>pose.eye+.015&&dd>.26**2)continue
+ length=enter;victim=t;head=h>=pose.eye-.008
  }
  if(!i)this.event('shot',{a,end:dir.clone().multiplyScalar(length).add(src),dir,src,victim})
  if(visualOnly)return
@@ -177,7 +189,7 @@ export class Match{
  a.eye+=((a.skid?.73:c.low?.91:1.59)-a.eye)*(1-Math.exp(-19*dt))
  a.move+=(min(1,vel)*speed/5.3-a.move)*(1-Math.exp(-dt*14))
  if(c.load)this.load(a)
- if(c.fire||c.tap)this.shoot(a,null,visualOnly)
+ if(c.fire||c.tap)this.shoot(a,null,visualOnly,c.view)
  if(!a.mag&&a.cool<=0)this.load(a)
  }
  bot(a,dt){

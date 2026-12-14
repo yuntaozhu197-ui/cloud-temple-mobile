@@ -1,6 +1,6 @@
 import http from 'node:http'
 import os from 'node:os'
-import {brotliCompressSync, gzipSync} from 'node:zlib'
+import {brotliCompressSync, gzipSync, constants} from 'node:zlib'
 import {readFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {randomInt,randomBytes} from 'node:crypto'
@@ -11,7 +11,7 @@ import {guns,names} from './weapons.js'
 initCollision()
 const page=readFileSync(join(__dirname,'..','烬港行动3v3.html'))
 const cloud=!!process.env.RENDER
-const br=brotliCompressSync(page,{params:{1:4}}),gz=gzipSync(page)
+const br=brotliCompressSync(page,{params:{[constants.BROTLI_PARAM_QUALITY]:4}}),gz=gzipSync(page)
 const port=Number(process.env.ASHPORT_PORT||process.env.PORT||3217)
 const linkRank=n=>/^(WLAN|Wi-Fi|无线)/i.test(n)?0:/vmware|virtual|vEthernet/i.test(n)?3:/tailscale|zerotier/i.test(n)?2:1
 const addresses=cloud?[]:Object.entries(os.networkInterfaces()).sort(([a],[b])=>linkRank(a)-linkRank(b)).flatMap(([name,rows])=>rows||[]).filter(n=>n?.family==='IPv4'&&!n.internal&&/^(192\.168\.|10\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|172\.(1[6-9]|2\d|3[01])\.)/.test(n.address)).map(n=>'http://'+n.address+':'+port+'/')
@@ -92,7 +92,7 @@ const pack=v=>Math.round(v*100)
 function publish(r){
  let m=r.match
  let state=JSON.stringify([Math.round(m.time*1000),...m.score.map(t=>Math.round(t*1000)),...m.inZone,m.actors.map(a=>[
- pack(a.x),pack(a.y),pack(a.z),Math.round(a.yaw*1000),Math.round(a.pitch*1000),pack(a.eye),Math.ceil(a.hp),pack(a.dead),a.mag,pack(a.reload),pack(a.move),pack(a.pass),a.kills,a.deaths,Math.floor(a.occupy),a.streak,pack(a.vy),+!!r.seats[a.id].ws,pack(a.skid),a.skid>0?Math.round(a.heading*1000):0]),r.events,m.done])
+ pack(a.x),pack(a.y),pack(a.z),Math.round(a.yaw*1000),Math.round(a.pitch*1000),pack(a.eye),Math.ceil(a.hp),pack(a.dead),a.mag,pack(a.reload),pack(a.move),pack(a.pass),a.kills,a.deaths,Math.floor(a.occupy),a.streak,pack(a.vy),+!!r.seats[a.id].ws,pack(a.skid),a.skid>0?Math.round(a.heading*1000):0,r.seats[a.id].cmd?.ack||0]),r.events,m.done])
  r.events=[]
  for(let p of connected(r))if(p.loaded&&p.ws.readyState===1&&(p.ws.bufferedAmount<16384||m.done))p.ws.send(state)
  if(m.done){
@@ -111,7 +111,12 @@ function handle(ws,o){
  r=rooms.get(o.code)
  if(!r)return reject(ws,'找不到房间，请确认房间号或重新邀请')
  let old=o.token&&r.seats.find(a=>a?.token&&a.token===o.token)
- if(old&&!old.ws){ws.room=r;ws.p=old;old.ws=ws;old.cmd=empty();old.loaded=false;begin(r,old);return}
+ if(old&&r.phase!=='lobby'){
+  const prev=old.ws
+  ws.room=r;ws.p=old;old.ws=ws;old.cmd=empty();old.loaded=false
+  if(prev&&prev!==ws){prev.room=null;prev.close()}
+  begin(r,old);return
+ }
  if(r.phase!=='lobby')return reject(ws,'此房间已经开局')
  }else{
  if(rooms.size>=12)return reject(ws,'房间已满，请稍后再试')
@@ -136,13 +141,18 @@ function handle(ws,o){
  if(r.phase==='live'){send(ws,{k:'live'});publish(r)}
  return
  }
- if(r.phase!=='live'||!p.loaded||!Array.isArray(o)||o.length!==5||!o.every(Number.isFinite))return
- const [x,z,yaw,pitch,b]=o
+ if(r.phase!=='live'||!p.loaded||!Array.isArray(o)||![5,7].includes(o.length)||!o.every(Number.isFinite))return
+ const [x,z,yaw,pitch,b,stamp,view]=o
  if(Math.abs(x)>1.02||Math.abs(z)>1.02||Math.abs(yaw)>1e5||Math.abs(pitch)>1.5)return
  const a=r.match.actors[person(r,p)]
  if(a.dead)return
  a.yaw=yaw;a.pitch=pitch;p.last=performance.now()
  let c=p.cmd;c.x=x;c.z=z;c.fast=!!(b&1);c.low=!!(b&2);c.aim=!!(b&4);c.fire=!!(b&8)
+ // Echo the input clock to let the sender reconcile only acknowledged movement.
+ if(Number.isSafeInteger(stamp)&&stamp>0&&stamp<1e11){
+  c.ack=stamp;c.since=r.step
+  c.view=Math.min(r.match.time,Math.max(r.match.time-.32,view*.001))
+ }
  c.duckTap||=!!(b&128);c.jump||=!!(b&16);c.load||=!!(b&32);c.tap||=!!(b&64)
 }
 wss.on('connection',ws=>{
@@ -182,11 +192,17 @@ setInterval(()=>{
  let inputs=r.seats.map((p,i)=>{
  if(!p.loaded||!p.ws)return null
  if(r.match.actors[i].dead||now-(p.last||0)>400)p.cmd=empty()
- return p.cmd
+ const c=p.cmd
+ if(c.since!=null){
+  const delta=r.step-c.since
+  c.ack+=Math.round(delta*tick)-Math.round((delta-1)*tick)
+  c.view+=1/60
+ }
+ return c
  })
  r.match.update(1/60,null,inputs)
  for(let c of inputs)if(c)c.jump=c.load=c.tap=c.duckTap=false
- if(!(r.step%2)||r.match.done)publish(r)
+ if(!(r.step%2)||r.match.done){r.match.remember();publish(r)}
  }
  }
 },5).unref()

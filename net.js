@@ -2,7 +2,7 @@ import {V,clamp,hypot,min,max,sin,cos} from './art.js'
 import {LIMIT} from './match.js'
 export class Net{
  constructor(profile,onMessage){
- this.profile=profile;this.receive=onMessage;this.retries=0;this.ping=0
+ this.profile=profile;this.receive=onMessage;this.retries=0;this.ping=0;this.samples=[]
  this.connect()
  }
  connect(){
@@ -20,7 +20,9 @@ export class Net{
  if(Array.isArray(o)){this.snap(o);return}
  if(o.k==='pong'){
  let v=performance.now()-o.t
- this.ping=Math.round(this.ping?.65*this.ping+.35*v:v)
+ this.samples.push(v);if(this.samples.length>5)this.samples.shift()
+ const sorted=[...this.samples].sort((a,b)=>a-b)
+ this.ping=Math.round(sorted[(sorted.length-1)>>1])
  }else{
  if(o.token){this.profile.code=o.code;this.profile.token=o.token}
  if(o.k==='live'){this.running=true;this.retries=0}
@@ -52,7 +54,7 @@ export class Net{
  g.start(slots[0].gun,1,slots[0].nick,slots)
  g.actors.forEach((a,j)=>{a.slot=this.order[j];a.faction=Number(a.slot>=3)})
  this.game=g;this.fresh=true;this.buffer=[];this.history=[];this.errX=this.errZ=0;this.sent=0;this.lastFire=-10000
- this.bits=0;this.lastCmd=-1;this.lastPing=0
+ this.lastCmd=-1;this.shown=null;this.yDrift=0;this.jitter=0;this.prevMS=null
  this.send({k:'loaded'})
  }
  snap([ms,b,r,nb,nr,rows,events,done]){
@@ -72,31 +74,37 @@ export class Net{
  if(a===p){this.history.length=0;this.errX=this.errZ=0;this.lastFire=-10000;this.justLoaded=0;a.aim=0;a.kick=0}
  }
  if(a===p){
- let d=hypot(a.x-v[0]/100,a.z-v[2]/100)
- if(d>Math.max(2.1,(this.ping||0)*.015)||a.dead){
- a.x=v[0]/100;a.z=v[2]/100;a.y=v[1]/100;a.vy=v[16]/100;this.history.length=0;this.errX=this.errZ=0
- }else{
- const lead=min(.31,this.ping/1000+.012)
- const delta=lead*5.3*p.move
- let offX=delta*(this.dx||0),offZ=delta*(this.dz||0)
- if(this.history.length>1){
-  offX=offZ=0
-  for(let i=this.history.length-1;i>=0;i--){
-   const step=this.history[i],f=clamp((lead*1000-now+step.end)/step.ms)
-   if(f<=0)break
-   offX+=step.x*f;offZ+=step.z*f
-  }
+ // Replay displacement after the last input seen by the server, including
+ // stair height, even if round-trip time changes mid-slide.
+ let offX=0,offZ=0,offY=0
+ const ack=v[20]||now-min(950,this.ping+12)
+ for(let j=this.history.length-1;j>=0;j--){
+  const step=this.history[j],f=clamp((step.end-ack)/step.ms)
+  if(!f)break
+  offX+=step.x*f;offZ+=step.z*f;offY+=step.y*f
  }
  this.errX=v[0]/100+offX-p.x;this.errZ=v[2]/100+offZ-p.z
- if(Math.abs(a.y-v[1]/100)>max(.58,lead*7)&&now-(this.jumped||0)>300&&now-(this.yDrift||now)>180){a.y=v[1]/100;a.vy=v[16]/100;this.yDrift=0}
- else if(Math.abs(a.y-v[1]/100)>.58)this.yDrift||=now
- else this.yDrift=0
- }
- if(now-this.lastFire>min(300,this.ping+65)||v[8]<p.mag)p.mag=v[8]
- if(v[9]||now-(this.justLoaded||0)>this.ping+100)p.reload=v[9]/100
+ let dy=v[1]/100+offY-p.y
+ if(a.dead||hypot(this.errX,this.errZ)>3.15){
+  a.x=v[0]/100;a.z=v[2]/100;a.y=v[1]/100;a.vy=v[16]/100
+  this.history.length=0;this.errX=this.errZ=this.yDrift=0
+ }else if(Math.abs(dy)>.63){
+  this.yDrift||=now
+  if(now-this.yDrift>210&&now-(this.jumped||0)>315){
+   a.y=v[1]/100;a.vy=v[16]/100;this.yDrift=0
+   for(let step of this.history)step.y=0
+  }
+ }else this.yDrift=0
+ if(ack>=this.lastFire-5||v[8]<p.mag)p.mag=v[8]
+ if(v[9]||ack>=(this.justLoaded||0)-5)p.reload=v[9]/100
  }else{a.mag=v[8];a.reload=v[9]/100}
  }
- this.buffer.push({ms,rows});if(this.buffer.length>7)this.buffer.shift()
+ if(this.prevMS!=null&&ms>this.prevMS){
+  const variation=Math.abs(now-this.arrival-(ms-this.prevMS))
+  this.jitter=.92*this.jitter+.08*min(variation,120)
+ }
+ this.prevMS=ms
+ this.buffer.push({ms,rows});if(this.buffer.length>10)this.buffer.shift()
  this.arrival=now;this.fresh=false
  for(let [type,i,j,k,l,m] of events){
  const a=this.id(i)
@@ -115,36 +123,39 @@ export class Net{
  const a=this.game.me,now=performance.now()
  let mask=+c.fast|+c.low<<1|+c.aim<<2|+c.fire<<3|+c.jump<<4|+c.load<<5|+c.tap<<6|+c.duckTap<<7
  let key=mask+':'+Math.round(c.x*20)+':'+Math.round(c.z*20)
- if(!force&&now-this.sent<21&&this.lastCmd===key)return
+ if(!force&&now-this.sent<26&&this.lastCmd===key)return
  if(this.ws.bufferedAmount>4096)return
  if(c.jump)this.jumped=now
  if(c.load)this.justLoaded=now
  this.lastCmd=key;this.sent=now
- this.send([+c.x.toFixed(3),+c.z.toFixed(3),+a.yaw.toFixed(5),+a.pitch.toFixed(5),mask])
+ this.send([+c.x.toFixed(3),+c.z.toFixed(3),+a.yaw.toFixed(5),+a.pitch.toFixed(5),mask,Math.max(1,Math.round(now-(this.frameTime||0))),Math.round(this.shown||0)])
  }
  update(dt,c){
  if(!this.running)return
  const g=this.game,p=g.me,now=performance.now()
- this.transmit(c)
+ this.frameTime=dt*1000;this.transmit(c)
  if(!p.dead){
- let f=1-Math.exp(-dt*9)
- let len=max(hypot(c.x,c.z),1)
- this.dx=(sin(p.yaw)*c.z+cos(p.yaw)*c.x)/len
- this.dz=(-cos(p.yaw)*c.z+sin(p.yaw)*c.x)/len
- if(hypot(this.errX,this.errZ)>.053){
+ const error=hypot(this.errX,this.errZ),f=1-Math.exp(-dt*(error>.64?10:5))
+ if(error>max(.065,min(.16,this.jitter*.003))){
  g.adjust(p,this.errX*f,this.errZ*f);this.errX*=1-f;this.errZ*=1-f
  }
- const px=p.x,pz=p.z
+ const px=p.x,pz=p.z,py=p.y
  for(let i=0,n=Math.ceil(dt*70);i<n;i++){
  let mag=p.mag;g.progress(p,dt/n);g.human(p,c,dt/n,true);p.step+=dt/n*10*p.move
  if(mag>p.mag)this.lastFire=now
  }
- this.history.push({x:p.x-px,z:p.z-pz,end:now,ms:dt*1000})
- while(this.history.length&&now-this.history[0].end>350)this.history.shift()
+ this.history.push({x:p.x-px,z:p.z-pz,y:p.y-py,end:now,ms:dt*1000})
+ while(this.history.length&&now-this.history[0].end>1200)this.history.shift()
  }
  if(!this.buffer.length)return
  // Interpolate other participants a short interval behind the latest authoritative tick.
- let target=g.time*1000-48+clamp(now-this.arrival,0,52)
+ // Vary the interpolation buffer with arrival jitter. Advance on the render
+ // clock so a burst of queued frames does not teleport remote players.
+ const remote=g.time*1000,delay=44+min(64,this.jitter*1.5)
+ const desired=remote-delay+clamp(now-this.arrival,0,delay)
+ if(this.shown==null||desired-this.shown>210)this.shown=desired
+ const ahead=desired-this.shown
+ const target=this.shown=clamp(this.shown+dt*1000*clamp(1+(ahead-dt*1000)*.005,.78,1.25),this.buffer[0].ms,remote)
  let one=this.buffer[0],two=one
  for(let v of this.buffer){two=v;if(v.ms>=target)break;one=v}
  let k=clamp((target-one.ms)/max(1,two.ms-one.ms))
