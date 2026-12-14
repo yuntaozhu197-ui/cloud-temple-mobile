@@ -106,8 +106,8 @@ function settings(){
  $('level').onchange=()=>{cfg.level=$('level').selectedIndex;if(match)match.level=cfg.level;save()}
 }
 function help(){
- modal('help','操作说明',mobile?'<p>横屏游玩，左下摇杆移动，向前推到底冲刺。滑动右侧空白区域转动视角。</p><p>左右两侧都能按住开火，右侧开火键还可拖动瞄准。点准星开镜，蹲姿键切换蹲站。冲刺时点蹲姿键滑铲。</p><p>沿黄色楼梯前进，进入二楼或登顶。开局后武器锁定，联机菜单不会暂停比赛。</p>':
- [['前进 / 左右 / 后退','W　/　A D　/　X 或 ↓'],['下蹲 / 冲刺','按住 S　/　按住 Shift'],['射击 / 瞄准','按住左键 / 按住右键'],['换弹 / 跳跃','R　/　空格'],['滑铲','冲刺时轻按 S'],['上楼 / 登顶','沿黄色楼梯前进'],['查看战绩','按住 Tab'],['游戏菜单 / 释放鼠标','Esc 或 P']].map(a=>'<div class="row">'+a[0]+'<b>'+a[1]+'</b></div>').join(''),[['知道了',closeDialog]])
+ modal('help','操作说明',mobile?'<p>横屏游玩，左下摇杆移动，向前推到底冲刺。滑动右侧空白区域转动视角。</p><p>左右两侧都能按住开火，右侧开火键还可拖动瞄准。点准星开镜，蹲姿键切换蹲站。冲刺时点蹲姿键滑铲。</p><p>青色路标通往仓库长廊，橙色通往集装箱道。沿黄梯可上二楼或登顶。开局后武器锁定，联机菜单不会暂停比赛。</p>':
+ [['前进 / 左右 / 后退','W　/　A D　/　X 或 ↓'],['下蹲 / 冲刺','按住 S　/　按住 Shift'],['射击','按住鼠标左键'],['开镜 / 关镜','单击右键开镜，再点一次关闭'],['换弹 / 跳跃','R　/　空格'],['滑铲','冲刺时轻按 S'],['上楼 / 登顶','沿黄色楼梯前进'],['两侧路线','青色长廊 / 橙色箱道'],['查看战绩','按住 Tab'],['游戏菜单 / 释放鼠标','Esc 或 P']].map(a=>'<div class="row">'+a[0]+'<b>'+a[1]+'</b></div>').join(''),[['知道了',closeDialog]])
 }
 function rules(){
  modal('rules','对局规则','<p>巡港队与赤巾团各 3 人，争夺中转广场。首发武器整局锁定，复活后仍使用同一把。</p><p>只有一队在圈内时，该队立即累计占领时间。多人同时驻守不会加速。圈内无人或双方都在时，两队都停表，已累积的时间保留。</p><p>先累计 <b>40 秒</b>的队伍获胜。到 <b>3 分钟</b>时占领更久的一队获胜，时长完全相同则双方均未获胜。</p><p>阵亡后 3 秒复活，脱离伤害后会自动恢复生命。蓝色标记始终表示己方。</p>',[['知道了',closeDialog]])
@@ -246,17 +246,21 @@ addEventListener('keydown',e=>{
  }
 })
 addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='Tab')tab=false})
+function toggleAim(){
+ if(!match?.me||match.me.dead)return
+ c.aim=!c.aim
+ $('aimT').setAttribute('aria-pressed',String(c.aim))
+}
 world.addEventListener('mousedown',e=>{
  if(mode!=='play'||mobile)return
- if(!isLocked){lock();$('note').hidden=true;if(net)return}
+ if(!isLocked){lock();$('note').hidden=true;if(net&&e.button!==2)return}
  if(e.button===0){c.fire=c.tap=true}
- if(e.button===2)c.aim=true
+ if(e.button===2)toggleAim()
  down=true
 })
 addEventListener('mouseup',e=>{
  if(mobile)return
  if(e.button===0)c.fire=false
- if(e.button===2)c.aim=false
  down=!!e.buttons
 })
 document.addEventListener('mousemove',e=>{if(!mobile&&(isLocked||down))look(e.movementX,e.movementY)})
@@ -277,7 +281,7 @@ function touchStart(e){
  fireIDs.add(e.pointerId);c.fire=c.tap=true
  if(el.id==='fireT'){rightFire=e.pointerId;oldX=e.clientX;oldY=e.clientY;lookID=rightFire}
  break
- case 'aim':c.aim=!c.aim;$('aimT').setAttribute('aria-pressed',String(c.aim));break
+ case 'aim':toggleAim();break
  case 'low':lowToggle=!lowToggle;c.duckTap=lowToggle;$('lowT').setAttribute('aria-pressed',String(lowToggle));break
  case 'load':c.load=true;break
  case 'jump':c.jump=true;break

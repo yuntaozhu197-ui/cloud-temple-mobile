@@ -1,9 +1,10 @@
 import {V,PI,cos,sin,clamp,abs,min,max,hypot,sqrt} from './art.js'
 import {guns,names,lineup} from './weapons.js'
-import {points,walls,zonesize,trace} from './map.js'
+import {points,walls,zonesize,trace,halfWidth,halfDepth} from './map.js'
 const rd=Math.random
-const X=51,Z=63,N=X*Z,cell=(x,z)=>clamp(Math.round(x+25),0,X-1)+X*clamp(Math.round(z+31),0,Z-1)
-const xOf=i=>i%X-25,zOf=i=>(i/X|0)-31
+const mx=halfWidth-1,mz=halfDepth-1
+const X=mx*2+1,Z=mz*2+1,N=X*Z,cell=(x,z)=>clamp(Math.round(x+mx),0,X-1)+X*clamp(Math.round(z+mz),0,Z-1)
+const xOf=i=>i%X-mx,zOf=i=>(i/X|0)-mz
 const neighbors=[1,-1,X,-X,1+X,-1+X,X-1,-X-1]
 const dist=(a,b)=>hypot(a.x-b.x,a.z-b.z)
 function blocked(x,z,r){
@@ -39,11 +40,11 @@ function slide(a,dx,dz){
  const r=radius,step=a.vy<=0?.242:.035
  const blocked=o=>o.y<a.y+1.82&&o.h>a.y+(o.step?step:.035)&&touches(a,o)
  if(dx){
- a.x=clamp(a.x+dx,-25.54,25.54)
+ a.x=clamp(a.x+dx,.5-halfWidth,halfWidth-.5)
  for(let o of walls)if(blocked(o))a.x=dx>0?o.l-r:o.r+r
  }
  if(dz){
- a.z=clamp(a.z+dz,-31.5,31.5)
+ a.z=clamp(a.z+dz,.5-halfDepth,halfDepth-.5)
  for(let o of walls)if(blocked(o))a.z=dz>0?o.f-r:o.b+r
  }
  // Step up as soon as the leading foot reaches a tread. This also keeps
@@ -213,10 +214,12 @@ export class Match{
  let r=Rbot(2,zonesize-1.7),angle=(a.id%3)*PI*.5+this.time*.24+rd()
  let x=this.point.x+sin(angle)*r,z=this.point.z+cos(angle)*r
  if(!this.index&&abs(a.z)>20&&a.id%3!==0){
- let side=a.team?-1:1,lane=[0,-7,8,-17][a.id%3]*side
- if(rd()<.14)lane=-lane
- let route=plan(this.nav,a,lane,side*25)
- route=route.concat(plan(this.nav,route[route.length-1],lane,side*8))
+ const side=a.team?-1:1,flank=(a.id%3===1?-1:1)*side*(rd()<.14?-1:1)
+ // Keep one quick route to the point. Occasionally try the new alleys.
+ const roll=rd(),via=roll<.09?[[16,29],[27,21],[27,11],[16,11],[4,11]]:
+  roll<.30?[[16,25],[16,11],[4,11]]:[[7,25],[7,8]]
+ let route=[]
+ for(const [u,v] of via)route.push(...plan(this.nav,route[route.length-1]||a,flank*u,side*v))
  a.way=route.concat(plan(this.nav,route[route.length-1],x,z))
  }else a.way=plan(this.nav,a,x,z)
  a.wait=Rbot(1,2.3);a.stuck=0

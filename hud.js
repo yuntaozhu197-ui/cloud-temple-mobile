@@ -1,6 +1,6 @@
 import {V,PI,clamp,min,max,abs,hypot,cos,sin} from './art.js'
 import {colors} from './scene.js'
-import {walls,zonesize,stairs} from './map.js'
+import {walls,zonesize,stairs,halfWidth,halfDepth,sideLanes} from './map.js'
 import {guns} from './weapons.js'
 import {canSee,GOAL} from './match.js'
 export const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')
@@ -58,9 +58,14 @@ export class HUD{
  radarMap(){
  if(this.map)return this.map
  let map=this.map=document.createElement('canvas')
- map.width=540;map.height=660
- let cx=map.getContext('2d');cx.setTransform(10,0,0,10,270,330)
- cx.fillStyle='#233645';cx.fillRect(-26,-32,52,64)
+ map.width=(halfWidth+1)*20;map.height=(halfDepth+1)*20
+ let cx=map.getContext('2d');cx.setTransform(10,0,0,10,map.width/2,map.height/2)
+ cx.fillStyle='#233645';cx.fillRect(-halfWidth,-halfDepth,2*halfWidth,2*halfDepth)
+ for(const {sign,color} of sideLanes){
+  cx.fillStyle='#'+color.toString(16)+'80'
+  cx.fillRect(28.5*sign-.75,-29.6,1.5,59.2)
+  for(let z of [-27.8,-11.1,0,11.1,27.8])cx.fillRect(sign*5,z-.48,sign*23.5,.96)
+ }
  for(let o of walls)if(o.y<1.6){
  cx.fillStyle=o.h>1.62?'#8394a0':'#536575';cx.fillRect(o.l,o.f,o.w,o.d)
  }
@@ -178,7 +183,7 @@ export class HUD{
  c.save();c.beginPath();c.arc(0,0,79,0,2*PI);c.clip()
  let m=2.1
  c.rotate(-p.yaw);c.translate(-p.x*m,-p.z*m)
- c.drawImage(this.radarMap(),-27*m,-33*m,54*m,66*m)
+ c.drawImage(this.radarMap(),-(halfWidth+1)*m,-(halfDepth+1)*m,2*(halfWidth+1)*m,2*(halfDepth+1)*m)
  shape(c,z.x*m,z.z*m,zonesize*m,cc+'44');shape(c,z.x*m,z.z*m,zonesize*m,cc,true)
  for(let a of g.actors){
  if(!a.id||a.dead||a.team&&!los[a.id])continue
@@ -194,6 +199,7 @@ export class HUD{
  }
  if(!p.dead&&g.aim<.6){
  let hint=p.skid?'滑铲':p.y>=8.6?'屋顶':p.y>=4.2?'二楼':t<5?(p.faction?'赤巾团 · 匪方':'巡港队 · 警方'):''
+ if(!p.skid&&abs(p.x)>25.8&&p.y<3)hint=sideLanes[p.x>0?1:0].name
  if(!p.skid&&stairs.some(s=>Math.abs(p.x-s.x)<3&&Math.abs(p.z-s.start)<3.5&&Math.abs(p.y-s.lo)<1.25))hint=p.y>3?'沿黄梯登顶':'沿黄梯上楼'
  if(hint){
   let w=hint.length*19+35
@@ -267,7 +273,7 @@ export class HUD{
  c.globalAlpha=clamp(9-t)
  box(24,H-87,380,60,dark)
  text('W 前进    A / D 横移    X 或 ↓ 后退    S 下蹲',214,H-69,15)
- text('Shift 冲刺 + S 滑铲    空格 跳跃    R 换弹',214,H-43,15)
+ text('Shift 冲刺 + S 滑铲    单击右键开关镜    R 换弹',214,H-43,15)
  c.globalAlpha=1
  }}
  if(this.medal&&t-this.medal.time<2.46){

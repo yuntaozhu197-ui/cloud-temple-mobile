@@ -179,3 +179,30 @@ console.log('PASS all four staircases, roofs, return route, windows and floor co
  assert(p.eye>1.55&&!p.skid)
  console.log('PASS sprint + tap, travel and recovery', (z-p.z).toFixed(2))
 }
+
+// Walk real collision at match speed from either spawn. Allow no jumps or
+// invalid teleports through props, and verify point entry on each branch.
+for(const side of [-1,1])for(const end of [-1,1]){
+ const g=setup(),p=g.me
+ const walk=(x,z)=>{
+  for(let n=0;n<520;n++){
+   let dx=x-p.x,dz=z-p.z
+   if(Math.hypot(dx,dz)<.07)break
+   p.yaw=Math.atan2(dx,-dz)
+   g.human(p,{...idle,z:1,fast:true},1/60)
+  }
+  assert(Math.hypot(x-p.x,z-p.z)<.075,'obstructed en route to '+[x,z]+' at '+[p.x,p.z])
+  assert.equal(p.y,0)
+ }
+ const outer=(u,v)=>walk(u*side,v*end)
+ Object.assign(p,{x:0,z:29.6*end})
+ outer(27,29.6);outer(27,11.1)
+ outer(4,11.1);outer(4,7.1)
+ assert(Math.hypot(p.x,p.z)<zonesize)
+ outer(4,11.1);outer(29.3,11.1);outer(29.3,0)
+ outer(7.7,0)
+ assert(Math.hypot(p.x,p.z)<zonesize)
+ outer(29.3,0);outer(29.3,-11.1);outer(27,-11.1);outer(27,-29.6)
+ assert(Math.abs(trace(side*28,1.6,0,side,0,0,10)-4)<1e-7)
+}
+console.log('PASS both side roads, four factory passages, side entrances and boundary collision')

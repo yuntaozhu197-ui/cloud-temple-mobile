@@ -1,6 +1,11 @@
 import * as T from 'three'
 import {V,clamp,PI,sin,cos,abs,max,min,R,rand,pick,cyl,orb,Batch,plume,paint} from './art.js'
 export const points=[{x:0,z:0,id:'◆',name:'中转广场'}]
+export const halfWidth=32,halfDepth=32
+export const sideLanes=[
+ {sign:-1,mark:'W',color:0x27cabf,name:'仓库长廊'},
+ {sign:1,mark:'E',color:0xff932c,name:'集装箱道'}
+]
 export const walls=[], stairs=[], fires=[], zonesize=8.8
 export function solid(x,z,w,d,h,y=0){walls.push({l:x-w*.5,r:x+w*.5,f:z-d*.5,b:z+d*.5,h:y+h,y,x,z,w,d})}
 export function trace(x,y,z,dx,dy,dz,dist){
@@ -66,7 +71,7 @@ export function buildMap(scene,m={}){
  }
  }
  if(scene)for(let i=0;i<3200;i++){
- const x=R(-26,26),z=R(-32,32),sz=R(.018,.145)
+ const x=R(-halfWidth,halfWidth),z=R(-halfDepth,halfDepth),sz=R(.018,.145)
  B(flat,pick([0x575552,0x373636,0x988d7c,0x63554a,0x747573]),x,.016,z,sz,.012,sz*R(.28,1.1),0,rand()*PI)
  }
  function debris(x,z,r,n){
@@ -101,8 +106,10 @@ export function buildMap(scene,m={}){
  // A cracked ground-floor arcade, with two side entrances
  for(let t of [-1,1]){
  let u=x+sx*4.52*t,v=z-3*sz*t
- burn(u-sx*t*.267,R(1.4,2.45),v,R(3.15,4.5),PI/2)
- burn(u+sx*t*.267,R(1.4,2.2),v+R(-1.17,1.17),2.5,PI/2)
+ if(t===-1){
+  burn(u-sx*t*.267,R(1.4,2.45),v,R(3.15,4.5),PI/2)
+  burn(u+sx*t*.267,R(1.4,2.2),v+R(-1.17,1.17),2.5,PI/2)
+ }
  burn(x+4.55*t+.277*t,4.6,z+R(-3.1,3.8),.9,PI/2)
  }
  debris(x-sx*4.9,z+sz*3,1.6,51);debris(x+sx*4.12,z-sz*2,1.4,38)
@@ -114,7 +121,15 @@ export function buildMap(scene,m={}){
  if(j===-sz)B(flat,0xf5b127,u,1.22,v,.74,.22,.78)
  }
  block(shell,base,x,1.96,z+6.7*sz,4.6,3.92,.55)
- block(shell,base,x+sx*4.52,1.95,z-3*sz,.52,3.9,5.6)
+ // Cross passage at |z|=11.1 from the flank to the central street.
+ const gate=x+sx*4.52,band=sideLanes[sx>0?1:0].color
+ block(shell,base,gate,1.95,z-4.89*sz,.52,3.9,1.82)
+ block(shell,base,gate,1.95,z-.61*sz,.52,3.9,.82)
+ block(wall,concrete,gate,3.37,z-2.5*sz,.57,1.06,2.97)
+ for(let face of [-1,1]){
+  B(flat,band,gate+.293*face,3.13,z-2.5*sz,.03,.32,3.14)
+  for(let edge of [-1,1])B(flat,band,gate+.28*face,1.42,z-2.5*sz+edge*1.54,.053,2.84,.15)
+ }
  block(shell,base,x-sx*4.52,1.95,z+3.03*sz,.52,3.9,5.65)
  block(wall,0x998f80,x,4,z,10,.44,14.4)
  B(flat,iron,x,3.7,z,9.8,.21,.32)
@@ -191,7 +206,7 @@ export function buildMap(scene,m={}){
  }
  for(let sx of [-1,1])for(let sz of [-1,1])factory(10*sx,13.6*sz,sx,sz)
  function warehouse(side){
- let x=side*26.5
+ let x=side*(halfWidth+.51)
  for(let i=-3;i<=3;i++){
  let z=i*9,h=side<0?9.9:5.4
  if(abs(i)==3)h+=4.1
@@ -209,16 +224,16 @@ export function buildMap(scene,m={}){
  for(let z=-8;z<=8;z+=8){
  bar(iron,x,9.8,z,-20,10.7,z,.24);bar(iron,-20,10.7,z,-14,8.85,z,.21)
  bar(iron,x,8.8,z,-14,8.8,z,.21)
- for(let j=0;j<6;j++)bar(iron,x+j*2,8.84,z,x+1+j*2,9.5,z,.09)
+ for(let j=0;j<9;j++)bar(iron,x+j*2,8.84,z,x+1+j*2,9.5,z,.09)
  }
- B(metal,0x697372,-23,10.31,0,7,.12,16,0,0,.14)
+ B(metal,0x697372,-26.3,10.29,0,12.7,.12,16,0,0,.071)
  B(metal,iron,-18,10,-4.2,5,.1,7.6,0,0,-.3)
  }
  }
  for(let s of [-1,1]){
  warehouse(s)
- for(let j=-2;j<=2;j++){
- let x=j*10.6,z=32.5*s,h=abs(j)===1?10:6.6
+ for(let j=-3;j<=3;j++){
+ let x=j*10.6,z=(halfDepth+.5)*s,h=abs(j)===1?10:6.6
  block(j%2?brick:wall,j%2?0xfad4b4:0x99958a,x,h/2,z,10.6,h,1)
  B(wall,concrete,x,h,z,10.82,.26,1.3)
  for(let r of [-3.3,0,3.3])windowBay(x+r,h-2.1,z-s*.52,-s,2.25,2.4)
@@ -227,9 +242,9 @@ export function buildMap(scene,m={}){
  for(let i of [-1,1]){
  let x=i*22,z=s*21
  tube(black,x,4.9,z,.24,9.8);B(flat,iron,x,9.5,z,2.8,.15,.18)
- for(let j of [-1,0,1]){tube(black,x+j,9.7,z,.19,.37);wire(x+j,9.8,z,x+j,9.8,0,2.45+j*.31)}
- tube(iron,x,5.05,0,.19,10.1)
- B(flat,iron,x,9.67,0,2.8,.16,.16)
+ for(let j of [-1,0,1]){tube(black,x+j,9.7,z,.19,.37);wire(x+j,9.8,z,x+j,9.8,2.4,2.45+j*.31)}
+ tube(iron,x,5.05,2.4,.19,10.1)
+ B(flat,iron,x,9.67,2.4,2.8,.16,.16)
  }
  for(let i of [-1,1])wire(-6+i*.22,9.14,s*12,6+i*.24,9.53,s*13,1.6+i*.44)
  wire(-22,9.6,s*21,22,9.6,s*21,2.7)
@@ -298,12 +313,12 @@ export function buildMap(scene,m={}){
  }
  for(let i of [-1,1]){
  cargo(-19*i,i*23,false,i>0?0xa64529:0x367981)
- cargo(19*i,13*i,true,i>0?0x3e7376:0x9b4725)
- cargo(19*i,13*i,true,0x953e2a,2.85)
+ cargo(19*i,16.55*i,true,i>0?0x3e7376:0x9b4725)
+ cargo(19*i,16.55*i,true,0x953e2a,2.85)
  box(i*6.3,23*i);box(i*7.87,23*i);box(i*6.3,23*i,1.365);barrel(5.04*i,22.7*i)
  bags(-6*i,24.45*i);barrier(2.48*i,18.7*i,false,3.15)
- box(-2.91*i,11.35*i,0,1.7);box(-2.77*i,11.35*i,1.547,1.5)
- barrel(-1.54*i,11.38*i)
+ box(-2.43*i,11.35*i,0,1.7);box(-2.32*i,11.35*i,1.547,1.5)
+ barrel(-1.15*i,11.38*i)
  box(11*i,13*i);barrel(9.6*i,13.7*i)
  // Both approaches have full-height and lower cover inside the scoring circle.
  // The center line and the four diagonal approaches stay open.
@@ -320,8 +335,75 @@ export function buildMap(scene,m={}){
  barrier(18*i,26*i);barrier(7.26*i,-26*i)
  debris(2.42*i,5.66*i,1.49,25);debris(-4.45*i,15.76*i,1.65,48);debris(3.42*i,18.54*i,1.34,36)
  }
- cargo(23.65,-1,true,0x456c70);cargo(23.65,-1,true,0xad4d2c,2.85)
- box(-22.3,-2.27);barrel(-22.3,1.1)
+ cargo(23.65,-5.6,true,0x456c70);cargo(23.65,-5.6,true,0xad4d2c,2.85)
+ box(-22.3,-2.27);barrel(-22.3,2.1)
+ // Each outer lane has exits at both ends, two factory passages and the plaza.
+ // The short, staggered barriers leave a wide floor path through both lanes.
+ for(const {sign:s,mark,color} of sideLanes){
+  const signboard=scene&&m.stencil(mark,'#fff4ce',s<0?'#126260':'#ac4917')
+  const coat=s<0?0x247b7b:0xcc5721
+  const lane=28.5*s
+  const line=(x,z,w,d)=>B(flat,color,x,.028,z,w,.016,d)
+  const arrow=(x,z,dir)=>{
+   for(let k of [-1,1])B(flat,color,x,.032,z+.26*k,.84,.02,.154,0,dir*k*.69)
+  }
+  for(let face of [-1,1]){
+   const entrance=face*23.5
+   // Heavy frames and lane letters can be seen from either spawn.
+   for(let edge of [-1,1]){
+    const px=lane+edge*2.98
+    block(metal,iron,px,2.38,entrance,.39,4.76,.5)
+    B(stripe,0xffffff,px,1.16,entrance,.405,.58,.52)
+    B(flat,coat,px,3.02,entrance,.42,1.94,.52)
+   }
+   block(metal,coat,lane,4.44,entrance,6.49,.71,.56)
+   B(flat,coat,lane,4.45,entrance,1.36,1.36,.61)
+   for(let j of [-1,1])B(signboard,0xffffff,lane,4.45,entrance+j*.312,1.31,1.32,.02)
+   for(let j of [-1,1])B(glow,color,lane+1.84*j,4.43,entrance,1.58,.09,.61)
+   B(signboard,0xffffff,lane,3.25,31.94*face,2.28,2.31,.13)
+   for(let j=0;j<3;j++)arrow(s*(4.4+1.3*j),face*27.8,s)
+   for(let j=8;j<28;j+=2)line(s*j,face*27.8,1.41,.12)
+   for(let j=1;j<=14;j++)line(30.45*s,face*(2*j-.72),.105,1.23)
+   for(let z of [0,11.1*face]){
+    if(z===0&&face===-1)continue
+    for(let j=0;j<3;j++)arrow(s*(25.35-j*1.19),z,-s)
+    for(let j=7;j<22;j+=2)line(s*j,z,1.28,.097)
+   }
+   barrier(29.95*s,face*16.35,false,3.46)
+   barrier(26.75*s,face*5.5,false,3.05)
+   box(30.71*s,face*20,0,1.52)
+   box(30.71*s,face*20,1.3832,1.52)
+   barrel(30.75*s,face*8.4)
+   if(s<0){
+    // Covered loading gallery with open bays and a ribbed metal roof.
+    const z=face*14.05
+    block(metal,0x566571,lane,4.91,z,6.73,.24,18.8)
+    block(brick,0xffe6ce,s*25.55,2.42,z+face*1.37,.5,4.84,5.38)
+    block(brick,0xffe6ce,s*25.55,2.42,face*6.8,.5,4.84,4.25)
+    for(let d of [4.65,8.97,12.79,18.1,23.16]){
+     const v=d*face
+     for(let px of [-31.46,-25.55]){
+      block(wall,concrete,px,2.35,v,.5,4.7,.43)
+      B(flat,coat,px,1.6,v,.53,.55,.46)
+     }
+     B(flat,iron,lane,4.55,v,6.39,.32,.31)
+     B(glow,0xffde9e,lane,4.355,v,1.9,.051,.17)
+    }
+    for(let px of [-31.12,-30.8])tube(iron,px,4.4,z,.163,18.9,PI/2)
+    B(stripe,0xffffff,-25.26,3.62,face*11.1,.06,.36,3.6)
+   }else{
+    // Open container yard and overhead freight spans.
+    cargo(24.64,face*15.72,true,face>0?0xb44324:0x286a75)
+    cargo(24.64,face*15.72,true,face<0?0x993d1f:0x395f68,2.85)
+    for(let px of [25.68,31.3]){
+     block(metal,iron,px,1.9,face*9,.45,3.8,.73)
+     B(stripe,0xffffff,px,1.2,face*9,.46,.6,.74)
+    }
+    cargo(lane,face*9,false,0xbb4d21,3.8)
+    B(glow,0xffb748,lane,3.75,face*9,4.7,.066,.2)
+   }
+  }
+ }
  if(!scene){fires.length=0;return}
  for(let i=0;i<60;i++){
  let a=i*PI/30,r=zonesize+.12
