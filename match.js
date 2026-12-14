@@ -1,4 +1,5 @@
 import {V,PI,cos,sin,clamp,abs,min,max,hypot,sqrt} from './art.js'
+import {skinId,spares} from './crew.js'
 import {guns,names,lineup} from './weapons.js'
 import {points,walls,zonesize,trace,halfWidth,halfDepth} from './map.js'
 const rd=Math.random
@@ -72,12 +73,13 @@ export class Match{
  constructor(event=()=>{}){
  this.nav=routes??=navData();this.event=event
  }
- start(weapon,difficulty,nick=0,roster=null){
+ start(weapon,difficulty,nick=0,roster=null,skin=0){
  this.level=difficulty;this.time=0;this.left=LIMIT;this.score=[0,0];this.done=false;this.online=!!roster;this.past=[]
+ const others=spares([skinId(skin)])
  let list=lineup(nick)
  this.actors=list.map((n,id)=>{
  let slot=roster?.[id]
- return {name:names[slot?.nick??n],id,slot:id,team:+(id>=3),faction:+(id>=3),kills:0,deaths:0,occupy:0,streak:0,weapon:slot?.gun??(id?[0,3,2,0,3,5][id]:weapon)}
+ return {name:names[slot?.nick??n],id,slot:id,skin:skinId(slot?.skin??(id?others[id-1]:skin)),team:+(id>=3),faction:+(id>=3),kills:0,deaths:0,occupy:0,streak:0,weapon:slot?.gun??(id?[0,3,2,0,3,5][id]:weapon)}
  })
  this.me=this.actors[0];this.actors.forEach(a=>this.spawn(a))
  this.index=0;this.point=points[0];this.owner=-1;this.capture=0;this.inZone=[0,0];this.contested=false
@@ -90,7 +92,7 @@ export class Match{
  spawn(a){
  const side=a.team?-1:1,j=a.id%3
  Object.assign(a,{x:[0,-2.64,2.78][j]*side,z:(j===0?29.6:25.6+rd())*side,y:0,vy:0,eye:1.59,hp:100,dead:0,pass:1.9,
- last:0,yaw:a.team?PI:0,pitch:0,move:0,cool:.29,mag:guns[a.weapon].cap,reload:0,aim:0,kick:0,sprint:false,skid:0,skidCD:0,heading:0,wasLow:false,
+ last:0,yaw:a.team?PI:0,pitch:0,move:0,gait:0,cool:.29,mag:guns[a.weapon].cap,reload:0,aim:0,kick:0,sprint:false,skid:0,skidCD:0,heading:0,wasLow:false,
  sense:.2,attack:null,delay:.36,way:[],wait:0,phase:rd()*6,stuck:0,step:0,strafe:rd()>.5?1:-1})
  this.event('spawn',a)
  }
@@ -185,7 +187,10 @@ export class Match{
   speed=3.15+8.9*a.skid/.68
   xx=sin(a.heading)*speed;zz=-cos(a.heading)*speed;vel=1
  }
+ const x=a.x,z=a.z
  slide(a,xx*dt,zz*dt)
+ const travel=hypot(x-a.x,z-a.z)/max(dt,.00001)
+ a.gait+=(travel/5.3-a.gait)*(1-Math.exp(-18*dt))
  vertical(a,dt,c.jump&&!a.skid)
  a.eye+=((a.skid?.73:c.low?.91:1.59)-a.eye)*(1-Math.exp(-19*dt))
  a.move+=(min(1,vel)*speed/5.3-a.move)*(1-Math.exp(-dt*14))
@@ -263,7 +268,7 @@ export class Match{
  let cmd=inputs?inputs[a.id]:a===this.me?c:null
  if(cmd)this.human(a,cmd,dt)
  else this.bot(a,dt)
- a.step+=dt*10*a.move
+ a.step+=dt*10*(cmd?a.gait:a.move)
  }
  let counts=this.inZone=[0,0]
  for(let a of this.actors)if(!a.dead&&a.y<4&&dist(a,this.point)<=zonesize){counts[a.team]++;a.occupy+=dt}

@@ -39,10 +39,10 @@ function open(){
   })
   return client
 }
-async function join(code,gun,nick,token){
+async function join(code,gun,nick,token,skin=gun){
   const c=open()
   await once(c.sock,'open')
-  c.send({k:'join',code,gun,nick,token})
+  c.send({k:'join',code,gun,nick,token,skin})
   return c
 }
 function last(c){return c.frames.at(-1)?.value}
@@ -69,9 +69,14 @@ async function test(){
   const a=await join('',0,0), first=await a.take('lobby'),code=first.code
   assert.match(code,/^\d{6}$/)
   assert.equal(first.me,0)
+  assert.equal(first.slots[0].skin,0)
+  a.send({k:'skin',skin:4})
+  assert.equal((await a.take('lobby')).slots[0].skin,4)
+  for(const skin of [-1,6,2.5,'0',null])a.send({k:'skin',skin})
   a.send({k:'side'})
   const switched=await a.take('lobby')
   assert.equal(switched.me,3)
+  assert.equal(switched.slots[3].skin,4)
   assert.equal(switched.host,3)
   a.send({k:'gun',gun:1})
   assert.equal((await a.take('lobby')).slots[3].gun,1)
@@ -87,6 +92,8 @@ async function test(){
   assert.equal(new Set(lobby.slots.map(p=>p.nick)).size,6)
   const loadouts=lobby.slots.map(s=>s.gun)
   assert.deepEqual(loadouts,[0,2,4,1,3,5])
+  const skins=lobby.slots.map(s=>s.skin)
+  assert.deepEqual(skins,[0,2,4,4,3,5])
   live[1].send({k:'side'})
   assert.match((await live[1].take('note')).msg,/空位/)
   let seventh=await join(code,0,0)
@@ -106,7 +113,7 @@ async function test(){
   await Promise.all(live.map(c=>c.take('live')))
   await deadline(()=>live.every(c=>last(c)),'initial sync')
   assert.deepEqual(last(a)[5].map(q=>q[8]),[30,14,7,5,36,72])
-  for(const c of live)c.send({k:'gun',gun:4})
+  for(const c of live){c.send({k:'gun',gun:4});c.send({k:'skin',skin:1})}
   const pings=[]
   for(const c of live){
     const t=performance.now()
@@ -157,13 +164,14 @@ async function test(){
   const status=await resume.take('begin')
   assert.equal(status.me,5)
   assert.equal(status.slots[5].gun,5)
+  assert.deepEqual(status.slots.map(s=>s.skin),skins)
   assert.equal(status.slots[5].nick,begin[5].slots[5].nick)
   resume.send({k:'loaded'})
   await resume.take('live')
   await deadline(()=>last(resume)?.[5][5][17]&&last(a)[5][5][17],'resume')
   assert(last(resume)[0]>=last(lost)[0])
   assert(last(resume)[5][5][8]===71)
-  console.log('PASS disconnect, bot takeover, reconnection same seat, name, loadout, ammo and clock')
+  console.log('PASS disconnect, bot takeover, reconnection same seat, name, skins, loadout, ammo and clock')
 }
 test().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{
   for(const c of clients)if(c.sock.readyState!==WebSocket.CLOSED)c.sock.terminate()

@@ -25,15 +25,16 @@ export function viewWeapon(idx,m){
  const glow=(col,x,y,z,w,h,d,rz=0)=>box(col,x,y,z,w,h,d,0,0,rz,soft,m.glow)
  const tube=(col,x,y,z,w,d,n=14)=>box(col,x,y,z,w,d,w,PI/2,0,0,cyl(n))
  const hand=idx===3?-.53:idx===4?-.58:-.68
+ const sleeve=carapace.clone(),cuff=carapace.clone()
  // A padded sleeve with a team stripe and rounded mitten.
- box(0x2675ba,-.25,-.339,hand+.214,.172,.579,.159,-.88,-.43,-.5,cyl(12,.85))
- box(white,-.17,-.25,hand+.108,.154,.052,.155,-.91,-.43,-.5,cyl(12))
+ box(0xffffff,-.25,-.339,hand+.214,.172,.579,.159,-.88,-.43,-.5,cyl(12,.85),sleeve)
+ box(0xffffff,-.17,-.25,hand+.108,.154,.052,.155,-.91,-.43,-.5,cyl(12),cuff)
  box(slate,-.134,-.226,hand+.077,.16,.108,.151,-.91,-.43,-.5,cyl(12))
  box(black,-.063,-.173,hand+.019,.16,.159,.194,-.48,.2,-.12,orb(12))
  for(let j=0;j<4;j++)box(j?slate:black,-.073,-.144,hand-.063+j*.039,.067,.12,.048,.12,0,-.27,orb())
  box(0x50647e,-.079,-.119,hand+.023,.059,.062,.152,.27,.02,.11,orb(12))
  box(slate,.043,-.244,-.261,.138,.247,.163,.34,-.07,-.27,orb())
- box(0x1c67a5,.13,-.392,-.132,.204,.449,.172,.73,.1,-.41,orb())
+ box(0xffffff,.13,-.392,-.132,.204,.449,.172,.73,.1,-.41,orb(),sleeve)
  const half=width/2,Z=idx===1?-.391:idx===4?-.467:-.353
  box(black,0,-.134,-.333,width,.151,.426)
  box(paint,0,-.119,-.33,width+.006,.104,.384)
@@ -126,128 +127,5 @@ export function viewWeapon(idx,m){
  for(let j=0;j<8;j++)b.add(m.glow,j%3?0xffb225:0xfff3bb,0,0,-.02,.031,.135+.131*sin(j*2),.028,0,0,j*PI/4,cyl(5,0))
  b.add(m.glow,0xffffed,0,0,0,.124,.13,.112,0,0,0,orb())
  b.finish(flash,false);flash.visible=false;root.visible=false
- return {root,flash,ticks,aimFov}
-}
-export function soldier(team,m,variant=0){
- const group=new T.Group(),body=new T.Group(),torso=new T.Group(),limbs=[],knees=[]
- group.add(body);body.add(torso);torso.position.y=.734
- const b=new Batch(),hood=team?0xe83640:0x167deb,dark=team?0x82172f:0x153779
- const stripe=m.glow.clone(),uniform=m.flat.clone()
- const fur=(team?[0xf78b36,0xe2ad79,0xda6931]:[0x63799b,0xcbd5ed,0x475981])[variant]
- const stripes=team?0xb14722:0x263a62,cream=0xfff1d7
- const part=(col,x,y,z,w,h,d,rx=0,ry=0,rz=0,g=soft,sh=uniform)=>b.add(sh,col,x,y,z,w,h,d,rx,ry,rz,g)
- const blob=(col,x,y,z,w,h,d,rx=0,rz=0,m=uniform)=>part(col,x,y,z,w,h,d,rx,0,rz,orb(12),m)
- // Two original crews: blue harbour patrol cats and red-kerchief bandits.
- const head=new T.Group(),eyes=new T.Group(),tail=new T.Group()
- head.position.set(0,.833,-.025);torso.add(head);head.add(eyes)
- const ball=new T.SphereGeometry(.5,22,15)
- part(fur,0,0,0,.805,.658,.697,0,0,0,ball)
- blob(cream,0,-.102,-.194,.70,.405,.423)
- for(let i of [-1,1]){
-  part(fur,i*.277,.247,.023,.321,.36,.245,0,0,-i*.35,cyl(7,.07))
-  part(0xff9b9c,i*.284,.266,-.063,.182,.225,.07,0,0,-i*.35,cyl(7,.06))
-  for(let j of [0,1])blob(stripes,i*.35,.052-j*.092,.077,.124,.044,.27,0,.21*i)
-  blob(cream,i*.093,-.111,-.372,.232,.148,.091)
-  blob(0xff9d8b,i*.243,-.096,-.316,.102,.048,.033)
-  for(let j of [-1,1])part(0x493540,i*.306,-.116+j*.032,-.339,.213,.012,.012,0,i*.3,i*j*.23)
-  part(0x482634,i*.036,-.107,-.419,1,1,1,0,0,PI,new T.TorusGeometry(.036,.008,5,12,PI))
- }
- blob(0x522437,0,-.071,-.421,.081,.047,.038)
- if(team){
-  // Wide dark domino mask, red knit cap and knotted scarf.
-  part(black,0,.024,-.249,.789,.227,.232,0,0,0,pillow)
-  for(let sign of [-1,1])blob(black,.168*sign,.017,-.33,.312,.247,.103,0,sign*.21)
-  blob(hood,0,.238,.02,.708,.257,.61,-.12,.10)
-  blob(dark,0,.193,-.008,.744,.129,.664,-.08,.098)
-  part(gold,.055,.192,-.344,.125,.092,.024,0,0,.12)
-  part(black,.055,.192,-.36,.066,.05,.015,0,0,.12)
-  blob(hood,.239,.321,.17,.152,.15,.154)
-  for(let i of [-1,1])blob(hood,.334,-.217,.21,.126,.151,.365,.16,i*.34)
-  part(dark,0,.07,.319,.4,.16,.062,0,0,0,pillow)
- }else{
-  // Patrol cap, enamel shield and headset.
-  part(dark,0,.212,0,.678,.131,.666,0,0,-.04,cyl(22,1.1))
-  blob(hood,0,.277,-.036,.738,.174,.66,-.1,-.045)
-  blob(black,0,.155,-.292,.681,.063,.387,-.091)
-  blob(gold,0,.19,-.304,.602,.034,.175)
-  part(gold,0,.247,-.371,.137,.044,.141,PI/2,0,PI,cyl(5))
-  part(dark,0,.251,-.399,.067,.059,.017,0,0,PI/4)
-  for(let i of [-1,1]){
-   part(dark,i*.37,.025,.021,.218,.084,.217,0,0,PI/2,cyl(14))
-   part(0x60faff,i*.416,.025,.021,.129,.016,.13,0,0,PI/2,cyl(14),stripe)
-  }
-  part(slate,-.344,-.054,-.19,.023,.025,.397,-.311,.2)
-  blob(black,-.298,-.123,-.371,.094,.055,.048)
- }
- b.finish(head,false)
- for(let i of [-1,1]){
-  const z=team?-.382:-.339
-  blob(0x211827,.15*i,.023,z,.185,.201,.064,0,i*.14)
-  blob(0xfff8de,.15*i,.018,z-.019,.16,.175,.046)
-  blob(team?0xffbf31:0x38cfe7,.137*i,.018,z-.046,.112,.15,.025,0,0,stripe)
-  blob(black,.136*i,.021,z-.061,.069,.12,.019)
-  blob(0xffffff,.136*i-.019,.055,z-.073,.039,.046,.012,0,0,stripe)
-  blob(team?hood:0x192340,.15*i,.109,z-.052,.188,.041,.038,0,i*(team?.31:.17))
- }
- b.finish(eyes,false)
- tail.position.set(0,.108,.165);torso.add(tail)
- for(let j=0;j<8;j++){
-  const theta=j*.28
-  blob(j===7?cream:j%3===0?stripes:fur,-.17*sin(theta),-.116*sin(theta*1.76),.088+.078*j,.123,.135,.163)
- }
- b.finish(tail,false)
- // Bright team jacket and pack with paw insignia.
- blob(dark,0,.015,0,.567,.283,.422)
- part(hood,0,.274,0,.59,.649,.472,0,0,0,pillow)
- part(black,0,.093,0,.605,.097,.485)
- blob(team?hood:0x78caff,0,.543,-.048,.636,.164,.552)
- if(team){
-  part(hood,0,.455,-.249,.29,.261,.042,0,0,PI/4)
-  for(let j of [-1,1])part(cream,.052*j,.46,-.279,.135,.033,.015,0,0,j*.52)
- }else{
-  part(gold,-.141,.39,-.251,.111,.033,.13,PI/2,0,PI,cyl(5))
-  part(white,.145,.41,-.255,.127,.038,.024)
- }
- part(white,0,.117,-.238,.127,.085,.037)
- part(team?0x3d2432:slate,0,.319,.249,.515,.508,.226,0,0,0,pillow)
- part(dark,0,.227,.351,.431,.271,.081)
- part(hood,0,.442,.351,.414,.127,.069,0,0,0,soft,stripe)
- if(team){
-  for(let i of [-1,1])part(cream,.068*i,.245,.401,.16,.048,.027,0,0,i*.56)
-  part(cream,0,.175,.402,.19,.027,.028)
- }else{
-  part(gold,0,.217,.4,.194,.036,.194,PI/2,0,PI,cyl(5))
-  blob(dark,0,.212,.425,.091,.067,.016)
-  for(let i=-1;i<=1;i++)blob(dark,i*.044,.263-.014*Math.abs(i),.426,.03,.032,.012)
- }
- for(let i of [-1,1]){
-  part(slate,i*.183,.339,-.211,.074,.361,.054,0,0,i*.14)
-  blob(hood,i*.303,.372,-.092,.244,.308,.268,.58,i*.26)
-  part(hood,i*.31,.337,-.138,.255,.056,.272,.64,0,i*.15,cyl(12),stripe)
-  blob(dark,i*.22,.297,-.275,.194,.417,.198,-1.65,-i*.84)
-  blob(black,i<0?.007:.16,.315,i<0?-.595:-.393,.181,.182,.236)
- }
- part(slate,.098,.388,-.568,.16,.173,.614)
- part(hood,.098,.412,-.576,.171,.067,.498)
- part(black,.098,.391,-.886,.124,.178,.123,PI/2,0,0,cyl(10))
- part(gold,.098,.391,-.982,.108,.022,.11,PI/2,0,0,cyl(10))
- part(black,.098,.482,-.537,.114,.103,.108)
- b.finish(torso,false)
- for(let i of [-1,1]){
-  let thigh=new T.Group(),knee=new T.Group()
-  body.add(thigh);thigh.add(knee);limbs.push(thigh);knees.push(knee)
-  thigh.position.set(i*.157,.71,0)
-  knee.position.set(0,-.322,0)
-  blob(dark,0,-.147,0,.295,.493,.306)
-  part(slate,i*.106,-.189,.014,.083,.174,.212)
-  b.finish(thigh,false)
-  blob(hood,0,-.092,0,.251,.357,.26)
-  part(black,0,-.247,-.029,.261,.274,.354,0,0,0,pillow)
-  part(hood,0,-.253,-.107,.264,.084,.232)
-  part(white,0,-.344,-.058,.267,.07,.384)
-  b.finish(knee,false)
- }
- let shadow=new T.Mesh(new T.PlaneGeometry(1.48,1.18),m.ao.clone())
- shadow.material.vertexColors=false;shadow.rotation.x=-PI/2;shadow.position.y=.042;group.add(shadow)
- return {group,body,torso,limbs,knees,uniform,stripe,head,eyes,tail,flash:0}
+ return {root,flash,ticks,aimFov,sleeve,cuff}
 }

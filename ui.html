@@ -29,6 +29,7 @@
 <symbol id="keyb" viewBox="0 0 24 24"><path d="M1 5H23V19H1ZM4 9H6M9 9H11M13 9H15M18 9H20M4 12H6M9 12H11M13 12H15M18 12H20M7 15H17"/></symbol>
 <symbol id="arrow" viewBox="0 0 32 24"><path d="M3 2L13 12L3 22H10L20 12L10 2M15 2L25 12L15 22H22L32 12L22 2" fill="currentColor" stroke="none"/></symbol>
 </defs></svg>
+<img hidden id="crewAtlas" alt="" src="data:image/webp;base64,ATLASDATA">
 <div id="stage">
 <canvas id="world" hidden></canvas><canvas id="hud" hidden></canvas>
 <main id="menu" class="screen">
@@ -57,6 +58,10 @@
 </div>
 <div class="deploy"><button class="primary" id="start">单人开战<svg><use href="#arrow"/></svg></button><button id="online"><svg><use href="#team"/></svg>联机组队</button></div>
 </section>
+<button id="crewOpen" aria-label="选择角色">
+ <span class="faceTile"></span><span class="heroLabel"><span>更换角色</span><b id="activeName"></b></span>
+ <svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>
+</button>
 <footer class="edge">
 <div class="bottomActions">
 <button id="help"><svg><use href="#keyb"/></svg>操作说明</button><span></span><button id="rules"><svg><use href="#book"/></svg>对局规则</button>
@@ -74,6 +79,21 @@
 <button id="pauseT" data-act="pause" aria-label="游戏菜单"><svg viewBox="0 0 24 24"><path d="M8 5V19M16 5V19" stroke-width="4"/></svg></button>
 </div>
 <div id="overlay" class="screen" hidden><div class="modal" role="dialog" aria-modal="true" aria-labelledby="heading"><div class="small">ASHPORT　 /　 04</div><button id="close" aria-label="关闭">×</button><h2 id="heading"></h2><div id="body"></div><div id="buttons"></div></div></div>
+<section id="wardrobe" class="screen" role="dialog" aria-modal="true" aria-labelledby="crewHeading" hidden>
+ <div id="closet">
+  <div class="showcase">
+   <div class="showGrid"></div><div class="baseRing"></div>
+   <canvas id="turntable" aria-label="拖动旋转角色"></canvas>
+   <div class="turnHint"><svg viewBox="0 0 26 19"><path d="M6 4C0 6 0 12 11 12m-4-4 4 4-4 4M15 3c12 1 11 7 0 9"/></svg>拖动旋转</div>
+   <div id="previewMotion" role="group" aria-label="预览动作"><button data-pace="0">待机</button><button data-pace="1">走路</button><button data-pace="2">奔跑</button></div>
+  </div>
+  <div class="crewPicker">
+   <div class="crewTop"><h2 id="crewHeading">选择角色</h2><span id="crewCount"></span><button id="crewClose" aria-label="关闭角色选择">×</button></div>
+   <div id="crewGrid" role="group" aria-label="角色列表"></div>
+   <div class="picked"><span><b id="chosenName"></b><span id="chosenKind"></span></span><button id="crewApply" class="primary">确认选择</button></div>
+  </div>
+ </div>
+</section>
 <div id="note" hidden></div>
 </div>
 <script>/*GAME*/</script><!-- THREEJS-LICENSE --></body></html>

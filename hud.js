@@ -16,6 +16,7 @@ function path(c,col,...nodes){
 }
 export class HUD{
  constructor(canvas){
+ this.atlas=document.getElementById('crewAtlas')
  this.canvas=canvas;this.ctx=canvas.getContext('2d')
  this.profiles=guns.map((_,i)=>{
  let id=document.querySelector('#w'+i+' use')?.getAttribute('href')
@@ -169,8 +170,11 @@ export class HUD{
  let a=g.actors[i];if(!a)continue
  let x=rosterX,y=rosterY+i*36,ink=i?'#55ccff':gold
  box(x,y,193,31,'#09151ea1')
- box(x,y,25,26,ink)
- text(i+1,x+12.5,y+14,18,'#041822','center',num)
+ box(x,y,27,27,ink)
+ if(this.atlas?.naturalWidth){
+  const cell=this.atlas.naturalWidth/3
+  c.drawImage(this.atlas,(a.skin%3)*cell,Math.floor(a.skin/3)*cell,cell,cell,x+1,y+1,25,25)
+ }else text(i+1,x+12.5,y+14,18,'#041822','center',num)
  text(a.name,x+33,y+13,touch?18:16,a.dead?'#bdc4cc':white,'left')
  box(x,y+27,193,4,'#0d2029e6')
  box(x,y+27,193*clamp(a.hp/100),4,a.hp<32?red:i?'#e4f6ff':gold)

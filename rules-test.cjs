@@ -36,6 +36,7 @@ function setup(weapon=0,bots=false,difficulty=1){
   game.start(weapon,difficulty)
   if(!bots)game.bot=()=>{}
   assert.equal(game.actors.length,6)
+  assert.deepEqual(game.actors.map(a=>a.skin).sort(),[0,1,2,3,4,5])
   assert.equal(new Set(game.actors.map(a=>a.name)).size,6)
   assert(game.actors.every(a=>names.includes(a.name)))
   assert.equal(game.actors.filter(a=>a.team===0).length,3)
@@ -53,6 +54,16 @@ function verifyStopped(game){
   advance(game,hz)
   assert.deepEqual([game.time,game.left,...game.score],final)
 }
+for(let skin=0;skin<6;skin++){
+  const game=new Match(()=>{})
+  game.start(0,1,0,null,skin)
+  assert.equal(game.me.skin,skin)
+  const ids=game.actors.map(a=>a.skin)
+  assert.equal(new Set(ids).size,6)
+  game.actors.forEach(a=>game.spawn(a))
+  assert.deepEqual(game.actors.map(a=>a.skin),ids)
+}
+console.log('PASS chosen avatar, distinct bots, persistent skins on respawn')
 const g=setup(),blue=g.me,mate=g.actors.find(a=>a!==blue&&a.team===blue.team),
   red=g.actors.find(a=>a.team!==blue.team)
 advance(g,hz)
@@ -179,6 +190,16 @@ console.log('PASS all four staircases, roofs, return route, windows and floor co
  assert(p.eye>1.55&&!p.skid)
  console.log('PASS sprint + tap, travel and recovery', (z-p.z).toFixed(2))
 }
+
+{
+ const g=setup(),p=g.me
+ const command={...idle,z:-1}
+ advance(g,10,command)
+ assert(p.gait>.4)
+ advance(g,86,command)
+ assert(p.gait<.01,'step motion must settle when blocked by the boundary')
+}
+console.log('PASS stride settles against a wall')
 
 // Walk real collision at match speed from either spawn. Allow no jumps or
 // invalid teleports through props, and verify point entry on each branch.

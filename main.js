@@ -1,4 +1,6 @@
 import {wireLobby,nickname} from './lobby.js'
+import {wardrobe} from './wardrobe.js'
+import {skinId} from './crew.js'
 import {Field} from './scene.js'
 import {clamp,min,max,hypot,PI} from './art.js'
 import {HUD,fmt} from './hud.js'
@@ -8,8 +10,10 @@ import {view,display,watchDisplay,localDelta,reverseTurn} from './viewport.js'
 const $=id=>document.getElementById(id),menu=$('menu'),world=$('world'),hud=$('hud'),overlay=$('overlay'),touch=$('touch'),audio=new Sound(),ui=new HUD(hud)
 let mobile=matchMedia('(pointer:coarse)').matches||/Android|iPhone|iPod|iPad|Mobile/i.test(navigator.userAgent)||(navigator.maxTouchPoints>0&&innerWidth<innerHeight),field,match,mode='menu',dialog='',isLocked=false,tab=false,loading=false,stamp,raf,first=true
 let net=null,lowToggle=false,fireIDs=new Set(),rightFire=null
-let cfg={nick:0,gun:0,sens:100,volume:58,music:24,muted:false,quality:mobile?0:1,level:1}
+let cfg={skin:0,nick:0,gun:0,sens:100,volume:58,music:24,muted:false,quality:mobile?0:1,level:1}
 try{Object.assign(cfg,JSON.parse(localStorage.getItem('ashport-fps-2')||'{}'))}catch{}
+cfg.skin=skinId(cfg.skin)
+const locker=wardrobe(cfg,save)
 const keys=new Set()
 let c={},jx=0,jz=0,joyID=null,lookID=null,oldX=0,oldY=0,down=false,lastStep=-1,noteID,evtTime=0
 function reset(){
@@ -18,6 +22,7 @@ function reset(){
 }
 reset()
 function save(){
+ locker.sync()
  try{localStorage.setItem('ashport-fps-2',JSON.stringify(cfg))}catch{}
  for(let k=0;k<6;k++)$('w'+k).setAttribute('aria-pressed',String(k===cfg.gun))
  $('sound').querySelector('use').setAttribute('href',cfg.muted?'#mute':'#snd')
@@ -68,6 +73,7 @@ function stop(){
  touch.hidden=true
 }
 function back(){
+ locker.close()
  net?.close();net=null;mode='menu';dialog='';stop()
  hud.hidden=world.hidden=overlay.hidden=true;menu.hidden=false
  $('note').hidden=true
@@ -164,6 +170,7 @@ function resume(){
  touch.hidden=!mobile;world.hidden=hud.hidden=false;reset();lock();stamp=performance.now();raf=requestAnimationFrame(tick)
 }
 function beginField(o){
+ locker.close()
  if(loading)return
  loading=true;ui.clear()
  world.hidden=hud.hidden=false;menu.hidden=true;overlay.hidden=true
@@ -174,7 +181,8 @@ function beginField(o){
  for(let v of field.fx){field.scene.remove(v.mesh);v.mesh.userData.pool?.push(v.mesh)}
  field.fx.length=0;field.sway=0;field.active=-1
  if(o)net.prepare(o,match)
- else match.start(cfg.gun,cfg.level,cfg.nick)
+ else match.start(cfg.gun,cfg.level,cfg.nick,null,cfg.skin)
+ field.dress()
  resize()
  field.render(0);ui.draw(field,false,mobile)
  dialog=''
@@ -191,7 +199,7 @@ function enterGame(){
  if(net&&!mobile&&!isLocked)notice('点击画面控制视角',3000)
  stamp=performance.now();raf=requestAnimationFrame(tick)
 }
-wireLobby({cfg,save,modal,notice,connect:n=>net=n,back,prepare:beginField,live:enterGame,activate})
+wireLobby({cfg,locker,save,modal,notice,connect:n=>net=n,back,prepare:beginField,live:enterGame,activate})
 function tick(now){
  if(mode!=='play')return
  let dt=clamp((now-stamp)*.001,.001,.12);stamp=now
@@ -209,7 +217,7 @@ function tick(now){
  c.jump=c.tap=c.load=c.duckTap=false
  const p=match.me
  let step=Math.floor(p.step/PI)
- if(p.move>.33&&step!==lastStep&&p.vy===0&&!p.dead&&!p.skid)audio.foot()
+ if(p.gait>.29&&step!==lastStep&&p.vy===0&&!p.dead&&!p.skid)audio.foot()
  lastStep=step
  field.render(dt);ui.draw(field,tab,mobile)
  if(mode==='play')raf=requestAnimationFrame(tick)
@@ -228,6 +236,7 @@ addEventListener('blur',pause)
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
 addEventListener('contextmenu',e=>e.preventDefault())
 addEventListener('keydown',e=>{
+ if(locker.visible()){if(e.code==='Escape'){e.preventDefault();locker.close()}return}
  if(mode!=='play'){
  if(e.code==='Escape'&&dialog){e.preventDefault();closeDialog()}
  if(e.code==='Enter'&&!dialog&&mode==='menu'&&e.target===document.body)start()

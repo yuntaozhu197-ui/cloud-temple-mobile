@@ -7,6 +7,7 @@ import {randomInt,randomBytes} from 'node:crypto'
 import {WebSocketServer} from 'ws'
 import {initCollision} from './map.js'
 import {Match} from './match.js'
+import {spares,skinId,validSkin} from './crew.js'
 import {guns,names} from './weapons.js'
 initCollision()
 const page=readFileSync(join(__dirname,'..','烬港行动3v3.html'))
@@ -50,7 +51,7 @@ const rooms=new Map(),send=(ws,msg)=>{if(ws?.readyState===1)ws.send(JSON.stringi
 const person=(r,p)=>r.seats.indexOf(p),connected=r=>r.seats.filter(s=>s?.ws)
 const empty=()=>({x:0,z:0,fast:false,low:false,jump:false,aim:false,tap:false,fire:false,load:false})
 const reject=(ws,msg)=>{send(ws,{k:'error',msg});ws.close()}
-const seatInfo=s=>s?{nick:s.nick,gun:s.gun,bot:!s.ws}:null
+const seatInfo=s=>s?{nick:s.nick,gun:s.gun,skin:s.skin,bot:!s.ws}:null
 function lobby(r){
  if(!r.host?.ws)r.host=connected(r)[0]
  for(let p of connected(r))send(p.ws,{k:'lobby',code:r.code,me:person(r,p),token:p.token,host:person(r,r.host),slots:r.seats.map(seatInfo)})
@@ -60,7 +61,7 @@ function add(r,ws,info){
  if(pos==null)return reject(ws,'房间已满，最多 6 位玩家')
  let nick=info.nick
  while(r.seats.some(p=>p?.nick===nick))nick=(nick+1)%names.length
- const p={ws,gun:info.gun,nick,token:randomBytes(16).toString('hex'),cmd:empty(),loaded:false}
+ const p={ws,gun:info.gun,skin:skinId(info.skin),nick,token:randomBytes(16).toString('hex'),cmd:empty(),loaded:false}
  r.seats[pos]=p;ws.room=r;ws.p=p
  lobby(r)
 }
@@ -69,7 +70,8 @@ function begin(r,p){
 }
 function prepare(r){
  const bag=names.map((_,i)=>i).filter(i=>!r.seats.some(q=>q?.nick===i))
- for(let i=0;i<6;i++)if(!r.seats[i])r.seats[i]={nick:bag.splice(randomInt(bag.length),1)[0],gun:[0,3,2,0,3,2][i]}
+ const choices=spares(r.seats.filter(Boolean).map(q=>q.skin))
+ for(let i=0;i<6;i++)if(!r.seats[i])r.seats[i]={skin:choices.splice(randomInt(choices.length),1)[0],nick:bag.splice(randomInt(bag.length),1)[0],gun:[0,3,2,0,3,2][i]}
  r.phase='loading';r.deadline=performance.now()+15000;r.events=[]
  let m=r.match=new Match((type,d)=>{
  const E=r.events
@@ -132,7 +134,8 @@ function handle(ws,o){
  let i=person(r,p),j=r.seats.findIndex((q,b)=>!q&&(i<3)!==(b<3))
  if(j>=0){r.seats[i]=null;r.seats[j]=p;lobby(r)}
  else send(ws,{k:'note',msg:'另一队没有空位'})
- }else if(o.k==='gun'&&Number.isInteger(o.gun)&&guns[o.gun]){p.gun=o.gun;lobby(r)}
+ }else if(o.k==='skin'&&validSkin(o.skin)){p.skin=o.skin;lobby(r)}
+ else if(o.k==='gun'&&Number.isInteger(o.gun)&&guns[o.gun]){p.gun=o.gun;lobby(r)}
  return
  }
  if(o.k==='loaded'){

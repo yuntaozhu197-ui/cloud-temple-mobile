@@ -1,7 +1,10 @@
 import * as T from 'three'
 import {V,clamp,PI,sin,cos,max,min,R,rand,materials,sky,paint} from './art.js'
 import {buildMap,points} from './map.js'
-import {viewWeapon,soldier,guns} from './actors.js'
+import {viewWeapon,guns} from './actors.js'
+import {avatar} from './avatars.js'
+import {pose} from './motion.js'
+import {crew} from './crew.js'
 import {Match} from './match.js'
 export const colors=['#40c7ff','#ff5954','#ffba36']
 export class Field {
@@ -14,9 +17,7 @@ export class Field {
  camera.rotation.order='YXZ'
  this.mat=materials();this.light=sky(scene)
  this.weather=buildMap(scene,this.mat)
- this.meshes=[];this.cast=Array.from({length:6},(_,i)=>{
- let a=soldier(i>=3,this.mat,i%3);scene.add(a.group);return a
- })
+ this.meshes=[];this.cast=Array(6).fill(null)
  this.viewmodel=new T.Scene();this.eye=new T.PerspectiveCamera(61,camera.aspect,.015,4)
  this.viewmodel.add(new T.HemisphereLight(0xe0edff,0xbab1a0,1.9))
  let light=new T.DirectionalLight(0xffe1bd,2.8);light.position.set(2,3,-1);this.viewmodel.add(light)
@@ -33,6 +34,26 @@ export class Field {
  this.debris=new T.BoxGeometry(.036,.046,.035)
  this.chip=new T.MeshBasicMaterial({color:0x857c6a})
  this.match=new Match(event);this.sway=0;this.roll=0;this.active=-1;this.lastTime=-1
+ }
+ dress(){
+  const self=this.match.me,s=crew[self.skin]
+  for(const v of this.view){v.sleeve.color.set(s.coat);v.cuff.color.set(s.trim)}
+  for(const a of this.match.actors){
+   const old=this.cast[a.slot]
+   if(a===self){old?.dispose();this.cast[a.slot]=null;continue}
+   let h=old
+   if(!old||old.skin!==a.skin||old.faction!==a.faction){
+    old?.dispose()
+    h=this.cast[a.slot]=avatar(a.skin,a.faction)
+    this.scene.add(h.group)
+   }
+   h.x=null;h.flash=0
+   for(const m of h.mats){
+    if(m.transparent!==!a.team){m.transparent=!a.team;m.needsUpdate=true}
+    m.opacity=1;m.depthWrite=true
+   }
+   this.meshes[a.id]=h
+  }
  }
  resize(quality,width=innerWidth,height=innerHeight){
  const {renderer:r}=this,a=width/height
@@ -88,48 +109,28 @@ export class Field {
  this.lastTime=tm
  let wnd=p.dead?clamp((3-p.dead)*2.3):0
  const skid=p.skid?sin(PI*p.skid/.68):0
- let step=p.step||0,k=g.kick||0,motion=(p.move||0)*(1-aim*.86)*(p.skid?.08:1),bob=sin(step)*motion
+ let step=p.step||0,k=g.kick||0,motion=min(1.35,p.gait||0)*(1-aim*.89)*(p.skid||p.vy?.08:1)
+ const bob=(-.67*cos(step*2)+.18*sin(step))*motion
  c.position.set(p.x,(p.y||0)+(p.eye||1.59)+.032*bob-wnd*.78,p.z)
- c.rotation.set((p.pitch||0)+k*.006-wnd*.12,-(p.yaw||0),.003*bob+wnd*.24+.055*skid*(1-aim),'YXZ')
+ c.rotation.set((p.pitch||0)+k*.006-wnd*.12,-(p.yaw||0),.003*sin(step)*motion+wnd*.24+.055*skid*(1-aim),'YXZ')
  const base=70+max(0,1.34-c.aspect)*13
  const fov=w.scope?360/PI*Math.atan(Math.tan(base*PI/360)/w.scope):w.zoom+base-70
- c.fov=base+(fov-base)*aim+(g.sprint?4:0)+skid*6*(1-aim);c.updateProjectionMatrix()
+ c.fov=base+(fov-base)*aim+(g.sprint?4*clamp(p.gait):0)+skid*6*(1-aim);c.updateProjectionMatrix()
  c.updateMatrixWorld()
- for(const h of this.cast)h.group.visible=false
+ for(const h of this.cast)if(h)h.group.visible=false
  for(let a of g.actors){
  if(!a||a===p)continue
  let h=this.meshes[a.id]=this.cast[a.slot],v=a.dead?clamp((3-a.dead)*3):0
  h.group.visible=(v===0||a.dead>1.82)&&Math.hypot(a.x-p.x,a.z-p.z)>(a.team?.45:1.36)
  if(!h.group.visible)continue
- if(h.uniform.transparent!==!a.team){h.uniform.transparent=h.stripe.transparent=!a.team;h.uniform.needsUpdate=h.stripe.needsUpdate=true}
- if(a.team){h.uniform.opacity=h.stripe.opacity=1;h.uniform.depthWrite=h.stripe.depthWrite=true}
  if(!a.team){
  let dx=a.x-p.x,dz=a.z-p.z,off=Math.abs(dx*cos(p.yaw)+dz*sin(p.yaw)),fwd=dx*sin(p.yaw)-dz*cos(p.yaw)
  let fade=fwd>0?clamp((off-.36)/.55)+clamp((fwd-6)/7):1
  let visible=clamp(.07+fade*.93)
- h.uniform.opacity=h.stripe.opacity=visible
- h.uniform.depthWrite=h.stripe.depthWrite=visible>.55
+ for(const mat of h.mats){mat.opacity=visible;mat.depthWrite=visible>.55}
  }
  h.group.position.set(a.x,a.y||0,a.z);h.group.rotation.y=-(a.yaw||0)
- const move=clamp(a.move||0),phase=a.step??(tm*10+a.id),duck=clamp((1.59-(a.eye||1.59))/.535)
- const slipping=a.skid>0
- const tilt=slipping?1.44:duck*1.09,swing=sin(phase)*move*(.58-.34*duck)
- h.body.rotation.x=-v*1.55;h.body.position.y=.24*v-.41*duck-.035*move*Math.abs(sin(phase))-(slipping?.13:0)
- h.flash=max(0,h.flash-dt)
- h.head.rotation.z=.048*sin(tm*2.6+a.slot*7)+.051*sin(phase)*move
- h.head.rotation.x=(a.pitch||0)*.41-.045*cos(tm*3.7+a.slot)+h.flash*.7
- h.eyes.scale.y=1-.96*clamp(1-Math.abs(((tm+a.slot*.76)%3.46)-.26)*14)
- h.tail.rotation.y=sin(tm*4+a.slot)*.58+.28*move*sin(phase)
- h.tail.rotation.x=-.29+.25*sin(tm*5+a.slot)+move*.13
- h.torso.rotation.z=slipping?.19:.037*sin(phase)*move
- h.torso.rotation.y=sin(phase)*.074*move
- h.torso.rotation.x=-(move*.08+.091*duck)+(a.pitch||0)*.37
- h.torso.position.y=.734-.132*duck+.008*sin(tm*3+a.id)
- for(let j=0;j<2;j++){
- let stride=j===0?swing:-swing
- h.limbs[j].rotation.x=slipping?tilt+.13*j:tilt+stride
- h.knees[j].rotation.x=slipping?-.32-.43*j:-2*tilt-max(0,sin(phase+(j?0:PI)))*move*.52
- }
+ pose(h,a,dt,tm)
  }
  this.weather(tm,g.point||points[0],colors[g.owner]||colors[2])
  for(let i=this.fx.length-1;i>=0;i--){
@@ -146,16 +147,16 @@ export class Field {
  r.clear();r.render(this.scene,c)
  if(p.dead)return
  let reload=p.reload?sin(PI*(1-p.reload/w.reload)):0
- this.sway+=(Number(!!g.sprint)-this.sway)*(1-Math.exp(-dt*12))
+ this.sway+=((g.sprint?clamp(p.gait):0)-this.sway)*(1-Math.exp(-dt*12))
  let hip=1-aim,spr=this.sway*hip
  this.eye.fov=61+(v.aimFov-61)*aim;this.eye.updateProjectionMatrix()
  v.ticks.visible=aim>.9
  let aspectMul=clamp(c.aspect*.83,.44,1)
- mesh.position.set((.207*aspectMul+.014*cos(step*.5)*motion+.002*sin(tm*2))*hip-.058*reload-.078*spr,
+ mesh.position.set((.207*aspectMul+.012*sin(step)*motion+.002*sin(tm*2))*hip-.058*reload-.078*spr,
  (-.134+bob*.009-.019*spr+.003*cos(tm*2))*hip-.108*reload+.005*k,
  -.094+.056*hip+.041*k+.063*reload)
  mesh.rotation.set(.018*hip+(.014+.043*hip)*k-.1*spr+.28*reload,.124*hip+.016*bob*hip+.46*spr-.155*reload,
- -.04*hip-.33*skid*hip-.75*reload+.195*spr-.013*bob*hip,'YXZ')
+ -.04*hip-.33*skid*hip-.75*reload+.195*spr-.019*cos(step)*motion*hip,'YXZ')
  v.flash.visible=k>.51;this.flashLamp.intensity=k>.51?.59:0
  this.flashLamp.position.set(.02,-.137,-.818)
  r.clearDepth();r.render(this.viewmodel,this.eye)

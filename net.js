@@ -70,7 +70,7 @@ export class Net{
  a.hp=v[6];a.dead=v[7]/100;a.pass=v[11]/100;a.kills=v[12];a.deaths=v[13];a.occupy=v[14];a.streak=v[15];a.bot=!v[17]
  if(this.fresh||respawn){
  a.x=v[0]/100;a.z=v[2]/100;a.y=v[1]/100;a.yaw=v[3]/1000;a.pitch=v[4]/1000;a.vy=v[16]/100
- a.eye=v[5]/100;a.skid=v[18]/100;a.heading=v[19]/1000;a.cool=0;a.step=0;a.move=0
+ a.eye=v[5]/100;a.skid=v[18]/100;a.heading=v[19]/1000;a.cool=0;a.step=0;a.move=0;a.gait=0
  if(a===p){this.history.length=0;this.errX=this.errZ=0;this.lastFire=-10000;this.justLoaded=0;a.aim=0;a.kick=0}
  }
  if(a===p){
@@ -141,7 +141,7 @@ export class Net{
  }
  const px=p.x,pz=p.z,py=p.y
  for(let i=0,n=Math.ceil(dt*70);i<n;i++){
- let mag=p.mag;g.progress(p,dt/n);g.human(p,c,dt/n,true);p.step+=dt/n*10*p.move
+ let mag=p.mag;g.progress(p,dt/n);g.human(p,c,dt/n,true);p.step+=dt/n*10*p.gait
  if(mag>p.mag)this.lastFire=now
  }
  this.history.push({x:p.x-px,z:p.z-pz,y:p.y-py,end:now,ms:dt*1000})
@@ -168,7 +168,7 @@ export class Net{
  a.x=lerp(0);a.y=lerp(1);a.z=lerp(2)
  let d=(v[3]-u[3])/1000
  a.yaw=u[3]/1000+Math.atan2(sin(d),cos(d))*frac;a.pitch=lerp(4)*.1
- a.skid=lerp(18);a.heading=v[19]/1000;a.eye=lerp(5);a.move=lerp(10);a.step+=dt*a.move*10
+ a.vy=lerp(16);a.skid=lerp(18);a.heading=v[19]/1000;a.eye=lerp(5);a.move=lerp(10);a.step+=dt*a.move*10
  }
  }
 }
