@@ -1,5 +1,9 @@
 import {V,PI,cos,sin,clamp,abs,min,max,hypot,sqrt} from './art.js'
-import {skinId,spares} from './crew.js'
+import {skinId,outfits} from './crew.js'
+import {TEAM,COUNT,LIMIT,GOAL,preset} from './rules.js'
+import {release,advanceItems,obscured} from './items.js'
+import {moveBot,teamOrders} from './squad.js'
+export {GOAL,LIMIT} from './rules.js'
 import {guns,names,lineup} from './weapons.js'
 import {points,walls,zonesize,trace,halfWidth,halfDepth} from './map.js'
 const rd=Math.random
@@ -63,11 +67,37 @@ function vertical(a,dt,jump){
  if(a.y>ceiling){a.y=ceiling;a.vy=0}
  if(a.y<=floor){a.y=floor;a.vy=jump?7.38:0}
 }
-export function canSee(a,b){
+function pullUp(a,dt){
+ const h=a.hang
+ h.u=min(1,h.u+dt/.26)
+ const lift=clamp(h.u*1.64),push=clamp((h.u-.55)/.45)
+ a.x=h.x+h.dx*push;a.z=h.z+h.dz*push
+ a.y=h.y+(h.top-h.y)*(1-(1-lift)**2)+.054*sin(PI*h.u)
+ a.vy=0;a.move=0;a.gait=0
+ if(h.u===1){a.y=h.top;a.hang=null;a.leap=0}
+}
+function mantle(a,xx,zz){
+ const speed=hypot(xx,zz)
+ if(a.leap<=0||a.vy>=0||speed<1||a.skid||a.prone)return false
+ const dx=xx/speed,dz=zz/speed
+ let best
+ for(const o of walls){
+  const gap=o.h-a.y
+  if(o.step||gap<.045||gap>1.42||o.w<.72||o.d<.72||o.h>10.1)continue
+  const x=clamp(a.x,o.l+.32,o.r-.32),z=clamp(a.z,o.f+.32,o.b-.32),sx=x-a.x,sz=z-a.z
+  const d=hypot(sx,sz)
+  if(d>1.48||sx*dx+sz*dz<d*.75||best&&d>=best.d)continue
+  if(walls.some(w=>w.h>o.h+.016&&w.y<o.h+1.94&&(touches({x,z},w)||touches(a,w)||touches({x:a.x+sx*.5,z:a.z+sz*.5},w))))continue
+  best={x:a.x,y:a.y,z:a.z,top:o.h,dx:sx,dz:sz,u:0,d}
+ }
+ if(best){a.hang=best;return true}
+ return false
+}
+export function canSee(a,b,clouds=[]){
+ if(obscured(a,b,clouds))return false
  let x=b.x-a.x,z=b.z-a.z,y=b.y+b.eye-.1-(a.y+a.eye),d=hypot(x,z,y)
  return trace(a.x,a.y+a.eye,a.z,x/d,y/d,z/d,d)>=d-.02
 }
-export const LIMIT=180,GOAL=40
 let routes
 export class Match{
  constructor(event=()=>{}){
@@ -75,11 +105,12 @@ export class Match{
  }
  start(weapon,difficulty,nick=0,roster=null,skin=0){
  this.level=difficulty;this.time=0;this.left=LIMIT;this.score=[0,0];this.done=false;this.online=!!roster;this.past=[]
- const others=spares([skinId(skin)])
+ this.items=[];this.clouds=[];this.nextItem=0;this.orders=[{},{}];this.nextOrders=0
+ const others=outfits([skinId(skin)],COUNT-1)
  let list=lineup(nick)
  this.actors=list.map((n,id)=>{
  let slot=roster?.[id]
- return {name:names[slot?.nick??n],id,slot:id,skin:skinId(slot?.skin??(id?others[id-1]:skin)),team:+(id>=3),faction:+(id>=3),kills:0,deaths:0,occupy:0,streak:0,weapon:slot?.gun??(id?[0,3,2,0,3,5][id]:weapon)}
+ return {name:names[slot?.nick??n],id,slot:id,skin:skinId(slot?.skin??(id?others[id-1]:skin)),team:+(id>=TEAM),faction:+(id>=TEAM),nemesis:-1,kills:0,deaths:0,occupy:0,streak:0,weapon:slot?.gun??(id?preset[id]:weapon)}
  })
  this.me=this.actors[0];this.actors.forEach(a=>this.spawn(a))
  this.index=0;this.point=points[0];this.owner=-1;this.capture=0;this.inZone=[0,0];this.contested=false
@@ -90,10 +121,11 @@ export class Match{
  get sprint(){return !!this.me?.sprint}
  get switching(){return 0}
  spawn(a){
- const side=a.team?-1:1,j=a.id%3
- Object.assign(a,{x:[0,-2.64,2.78][j]*side,z:(j===0?29.6:25.6+rd())*side,y:0,vy:0,eye:1.59,hp:100,dead:0,pass:1.9,
+ const side=a.team?-1:1,j=a.id%TEAM
+ Object.assign(a,{x:[0,-2.64,2.78,-5.5,5.5][j]*side,z:(j===0?29.6:j>=3?29:25.6+rd())*side,y:0,vy:0,eye:1.59,hp:100,dead:0,pass:1.9,
  last:0,yaw:a.team?PI:0,pitch:0,move:0,gait:0,cool:.29,mag:guns[a.weapon].cap,reload:0,aim:0,kick:0,sprint:false,skid:0,skidCD:0,heading:0,wasLow:false,
- sense:.2,attack:null,delay:.36,way:[],wait:0,phase:rd()*6,stuck:0,step:0,strafe:rd()>.5?1:-1})
+ prone:false,standLock:false,hang:null,leap:0,frag:1,smoke:1,throwCD:0,
+ role:'',station:0,route:null,cover:0,hold:0,sense:.2,attack:null,delay:.36,way:[],wait:0,phase:rd()*6,stuck:0,step:0,strafe:rd()>.5?1:-1})
  this.event('spawn',a)
  }
  load(a=this.me){
@@ -124,6 +156,11 @@ export class Match{
  const d=dist(a,target),accuracy=this.online?.9:a.team?[.52,.83,1.15][this.level]:.9
  let s=(.45+.04*d+target.move*.079)/accuracy
  main=V(target.x+(rd()-.5)*s*2-x,target.y+target.eye-.25+(rd()-.5)*s*1.55-y,target.z+(rd()-.5)*s*2-z).normalize()
+ }
+ if(w.comet){
+  if(!visualOnly)release(this,a,'comet',main)
+  this.event('shot',{a,src,end:src.clone().addScaledVector(main,1.2),dir:main})
+  return
  }
  let hits=new Map(),frame
  if(seen!=null&&!target&&!visualOnly&&this.past.length){
@@ -158,11 +195,15 @@ export class Match{
  }
  for(let [t,[dmg,head]] of hits)this.damage(a,t,dmg,head)
  }
- damage(a,t,dmg,head){
+ damage(a,t,dmg,head,cause=0){
+ if(t.dead||dmg<=0)return
  t.hp=max(0,t.hp-dmg);t.last=0
  if(!t.hp){
  t.dead=3;t.deaths++;a.kills++;a.streak++;t.streak=0;t.move=0;t.reload=0
- this.event('kill',{a,t,head})
+ const revenge=a.nemesis===t.id
+ if(revenge)a.nemesis=-1
+ t.nemesis=a.id
+ this.event('kill',{a,t,head,revenge,cause})
  }
  this.event('damage',{a,t,dmg,head})
  
@@ -170,98 +211,55 @@ export class Match{
  human(a,c,dt,visualOnly=false){
  let vel=hypot(c.x,c.z),dr=max(1,vel)
  a.kick*=Math.exp(-dt*16)
+ if(a.hang){pullUp(a,dt);return}
+ if(!c.low&&!a.skid)a.standLock=false
+ a.prone=!!c.prone&&!a.skid&&a.vy===0&&!c.jump
  let zoom=!!c.aim&&!a.reload
  a.aim+=(Number(zoom)-a.aim)*(1-Math.exp(-dt*22))
- const forward=c.z>.15&&c.fast&&!c.fire&&!zoom&&!a.reload
- const press=(c.duckTap||c.low)&&!a.wasLow
+ const forward=c.z>.15&&c.fast&&!c.fire&&!zoom&&!a.reload&&!a.prone
+ const press=(c.duckTap||c.low)&&!a.wasLow&&!a.standLock
  a.wasLow=!!(c.low||c.duckTap)
+ const sliding=a.skid>0
  a.skidCD=max(0,a.skidCD-dt);a.skid=max(0,a.skid-dt)
- if(press&&a.skidCD<=0&&a.vy===0&&(a.sprint||forward)&&a.move>.58){
-  a.skid=.68;a.skidCD=1.32;a.heading=a.yaw+Math.atan2(c.x,c.z)
+ if(sliding&&!a.skid){a.standLock=true;a.eye=1.59}
+ if(press&&!a.prone&&a.skidCD<=0&&a.vy===0&&(a.sprint||forward)&&a.move>.58){
+  a.skid=.68;a.skidCD=1.32;a.heading=a.yaw+Math.atan2(c.x,c.z);a.standLock=true
   this.event('slide',a)
  }
- a.sprint=!!(forward&&!c.low&&!a.skid)
- let speed=(c.low?2.25:a.sprint?7.85:zoom?3.19:5.29)*guns[a.weapon].speed
+ const low=c.low&&!a.standLock
+ a.sprint=!!(forward&&!low&&!a.skid)
+ let speed=(a.prone?1.28:low?2.25:a.sprint?7.85:zoom?3.19:5.29)*guns[a.weapon].speed
  let xx=(sin(a.yaw)*c.z+cos(a.yaw)*c.x)*speed/dr,zz=(-cos(a.yaw)*c.z+sin(a.yaw)*c.x)*speed/dr
  if(a.skid){
   speed=3.15+8.9*a.skid/.68
   xx=sin(a.heading)*speed;zz=-cos(a.heading)*speed;vel=1
  }
+ if(c.item&&!a.skid)release(this,a,c.item===1?'frag':'smoke',null,visualOnly)
  const x=a.x,z=a.z
  slide(a,xx*dt,zz*dt)
  const travel=hypot(x-a.x,z-a.z)/max(dt,.00001)
  a.gait+=(travel/5.3-a.gait)*(1-Math.exp(-18*dt))
- vertical(a,dt,c.jump&&!a.skid)
- a.eye+=((a.skid?.73:c.low?.91:1.59)-a.eye)*(1-Math.exp(-19*dt))
+ const oldVy=a.vy
+ vertical(a,dt,c.jump&&!a.skid&&!a.prone)
+ a.leap=a.vy===0?0:oldVy===0&&a.vy>0?.99:max(0,a.leap-dt)
+ if(mantle(a,xx,zz)){this.event('climb',a);return}
+ a.eye+=((a.skid?.73:a.prone?.48:low?.91:1.59)-a.eye)*(1-Math.exp(-19*dt))
  a.move+=(min(1,vel)*speed/5.3-a.move)*(1-Math.exp(-dt*14))
  if(c.load)this.load(a)
- if(c.fire||c.tap)this.shoot(a,null,visualOnly,c.view)
+ if((c.fire||c.tap)&&a.throwCD<=0)this.shoot(a,null,visualOnly,c.view)
  if(!a.mag&&a.cool<=0)this.load(a)
  }
- bot(a,dt){
- a.skid=0;a.sprint=false;a.eye+=(1.59-a.eye)*(1-Math.exp(-dt*16))
- a.sense-=dt;a.delay-=dt;a.wait-=dt
- if(a.sense<=0){
- a.sense=.09+rd()*.068
- let t=null,best=31
- for(let q of this.actors){
- if(q.dead||q.team===a.team||q.pass>0)continue
- let d=dist(a,q)
- if(d<best&&canSee(a,q)){t=q;best=d*(a.attack===q?.78:1)}
- }
- if(t!==a.attack){a.delay=.19+rd()*.29+(a.team?[.22,0,-.08][this.level]:0);a.attack=t}
- }
- let t=a.attack
- if(t&&t.dead)a.attack=t=null
- let ix=0,iz=0,v=4.15+(a.weapon===3?.51:0),far=dist(a,this.point)>zonesize-.6
- if(a.team&&this.level===0)v*=.92
- if((a.wait<0&&!a.way.length)||a.stuck>.46){
- let r=Rbot(2,zonesize-1.7),angle=(a.id%3)*PI*.5+this.time*.24+rd()
- let x=this.point.x+sin(angle)*r,z=this.point.z+cos(angle)*r
- if(!this.index&&abs(a.z)>20&&a.id%3!==0){
- const side=a.team?-1:1,flank=(a.id%3===1?-1:1)*side*(rd()<.14?-1:1)
- // Keep one quick route to the point. Occasionally try the new alleys.
- const roll=rd(),via=roll<.09?[[16,29],[27,21],[27,11],[16,11],[4,11]]:
-  roll<.30?[[16,25],[16,11],[4,11]]:[[7,25],[7,8]]
- let route=[]
- for(const [u,v] of via)route.push(...plan(this.nav,route[route.length-1]||a,flank*u,side*v))
- a.way=route.concat(plan(this.nav,route[route.length-1],x,z))
- }else a.way=plan(this.nav,a,x,z)
- a.wait=Rbot(1,2.3);a.stuck=0
- }
- while(a.way.length&&dist(a,a.way[0])<.44)a.way.shift()
- let p=a.way[0]
- if(p){ix=p.x-a.x;iz=p.z-a.z}
- if(t){
- let d=dist(a,t);a.yaw=Math.atan2(t.x-a.x,a.z-t.z)
- if(a.delay<=0)this.shoot(a,t)
- if(!far||d<3.4){
- v=1.76;ix=cos(a.yaw)*a.strafe;iz=sin(a.yaw)*a.strafe
- if(d<2.2){ix-=sin(a.yaw);iz+=cos(a.yaw)}
- if(rd()<dt||dist(a,this.point)>zonesize-1&&far===false&&ix*(a.x-this.point.x)+iz*(a.z-this.point.z)>0)a.strafe*=-1
- }else v*=.86
- }else if(ix||iz)a.yaw=Math.atan2(ix,-iz)
- if(a.mag===0||!t&&a.mag<guns[a.weapon].cap*.28)this.load(a)
- for(let q of this.actors){
- if(q===a||q.dead)continue
- let d=dist(q,a)
- if(d<1.02&&abs(q.y-a.y)<1.7){ix+=(a.x-q.x)*(1.02-d)*1.24;iz+=(a.z-q.z)*(1.02-d)*1.24}
- }
- let f=hypot(ix,iz),x=a.x,z=a.z
- if(f>.02)slide(a,ix*v*dt/f,iz*v*dt/f)
- vertical(a,dt,false)
- a.move=hypot(x-a.x,z-a.z)/dt/4.25
- if(a.move<.12&&f>.12)a.stuck+=dt;else a.stuck=0
- }
- adjust(a,x,z){slide(a,x,z)}
+ bot(a,dt){moveBot(this,a,dt,plan,slide,vertical,canSee)}
+ adjust(a,x,z){if(!a.hang)slide(a,x,z)}
  progress(a,dt){
- a.cool=max(-dt*.7,a.cool-dt);a.last+=dt;a.pass=max(0,a.pass-dt)
+ a.throwCD=max(0,a.throwCD-dt);a.cool=max(-dt*.7,a.cool-dt);a.last+=dt;a.pass=max(0,a.pass-dt)
  if(a.last>4.3)a.hp=min(100,a.hp+dt*19)
  if(a.reload>0){a.reload=max(0,a.reload-dt);if(a.reload===0){a.mag=guns[a.weapon].cap;this.event('ready',a)}}
  }
  update(dt,c,inputs=null){
  if(this.done)return
  dt=min(dt,LIMIT-this.time)
+ if(this.time>=this.nextOrders){teamOrders(this,inputs);this.nextOrders=this.time+.65}
  for(let a of this.actors){
  if(a.dead){a.dead=max(0,a.dead-dt);if(a.dead<1e-8){this.spawn(a)}continue}
  this.progress(a,dt)
@@ -270,6 +268,7 @@ export class Match{
  else this.bot(a,dt)
  a.step+=dt*10*(cmd?a.gait:a.move)
  }
+ advanceItems(this,dt)
  let counts=this.inZone=[0,0]
  for(let a of this.actors)if(!a.dead&&a.y<4&&dist(a,this.point)<=zonesize){counts[a.team]++;a.occupy+=dt}
  this.contested=counts[0]>0&&counts[1]>0
@@ -285,4 +284,4 @@ export class Match{
  if(this.left===0||max(...this.score)>=GOAL){this.done=true;this.event('gameover')}
  }
 }
-const Rbot=(a,b)=>a+(b-a)*rd()
+

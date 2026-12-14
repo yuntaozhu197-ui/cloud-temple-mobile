@@ -33,7 +33,7 @@ export function pose(h,a,dt,t,previewSpeed){
  const dx=first?0:a.x-h.x,dz=first?0:a.z-h.z
  if(first){
   h.cycle=a.slot*.127;h.velocity=0;h.fx=h.fz=0;h.turn=0;h.legAngle=0
-  h.yaw=yaw;h.air=h.crouch=h.slide=0;h.deaths=a.deaths
+  h.yaw=yaw;h.air=h.crouch=h.slide=h.prone=h.climb=0;h.deaths=a.deaths
  }
  h.x=a.x;h.z=a.z
  // Sample displacement, including lateral movement, instead of marching in
@@ -48,6 +48,8 @@ export function pose(h,a,dt,t,previewSpeed){
  const side=h.fx*cos(yaw)+h.fz*sin(yaw),forward=previewSpeed??(h.fx*sin(yaw)-h.fz*cos(yaw))
  const wanted=a.dead?0:previewSpeed??hypot(h.fx,h.fz)
  const speed=h.velocity=follow(h.velocity,min(8.4,wanted),18,dt)
+ const prone=h.prone=follow(h.prone,a.prone?1:0,16,dt)
+ const climb=h.climb=follow(h.climb,a.climbing||a.hang?1:0,20,dt)
  const slide=h.slide=follow(h.slide,a.skid>0?1:0,21,dt)
  const duck=h.crouch=follow(h.crouch,clamp((1.59-a.eye)/.68),18,dt)
  const air=h.air=follow(h.air,Math.abs(a.vy)>.32?1:0,15,dt)
@@ -68,7 +70,7 @@ export function pose(h,a,dt,t,previewSpeed){
  const height=.729+(.019*bounce-.017-.042*run)*move+(.041*(1-duck)+.006*idle)*settle-.393*duck-.091*slide
  const fallen=a.dead?ease(clamp((3-a.dead)*2.65)):0
  h.body.rotation.x=-fallen*1.5
- h.body.position.set(sway-.046*sidestep,.23*fallen,0)
+ h.body.position.set(sway-.046*sidestep,.23*fallen,.64*prone)
  h.hips.position.y=height
  h.hips.rotation.y=-h.legAngle-.072*swing
  h.hips.rotation.z=-.042*weight*move
@@ -115,5 +117,32 @@ export function pose(h,a,dt,t,previewSpeed){
    v.x=v.z=0
   }
  }
- h.shadow.visible=air<.66&&a.y<9.3
+ if(prone>.001){
+  // Pivot hips and chest separately so the face stays level on the ground.
+  h.hips.position.y=mix(height,.215,prone)
+  h.hips.position.z=.16*prone
+  h.hips.rotation.y*=1-prone;h.hips.rotation.x=-1.53*prone
+  h.torso.position.y=mix(h.torso.position.y,.28+.021*move*weight,prone)
+  h.torso.position.z=.2*prone
+  h.torso.rotation.x=mix(h.torso.rotation.x,-1.33+.16*a.pitch,prone)
+  h.head.rotation.x+=1.33*prone
+  h.tail.rotation.x+=1.36*prone
+  for(const leg of h.legs){
+   leg.thigh.rotation.x=mix(leg.thigh.rotation.x,-.075+.16*move*weight*leg.i,prone)
+   leg.thigh.rotation.z=leg.i*.22*prone
+   leg.shin.rotation.x=mix(leg.shin.rotation.x,-.31-.12*leg.i*move*weight,prone)
+   leg.foot.rotation.x=mix(leg.foot.rotation.x,.65,prone)
+  }
+  h.prop.position.x+=.31*prone;h.prop.position.y+=1.02*prone;h.prop.position.z-=.005*prone;h.prop.rotation.x+=1.33*prone
+  for(const arm of h.arms)if(!h.preview)reach(arm,arm.i*.19,.93+.05*arm.i*weight*move,-.17)
+ }else{
+  h.hips.position.z=0;h.hips.rotation.x=0
+  for(const leg of h.legs)leg.thigh.rotation.z=0
+ }
+ if(climb>.005){
+  h.torso.rotation.x-=.25*climb
+  for(const arm of h.arms){arm.upper.rotation.x=mix(arm.upper.rotation.x,2.46,climb);arm.lower.rotation.x*=1-climb}
+ }
+ h.prop.visible=climb<.23
+ h.shadow.visible=air<.66&&a.y<9.3&&climb<.21
 }

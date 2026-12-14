@@ -1,5 +1,6 @@
 import {V,clamp,hypot,min,max,sin,cos} from './art.js'
-import {LIMIT} from './match.js'
+import {LIMIT,TEAM,COUNT} from './rules.js'
+import {readWorld} from './items.js'
 export class Net{
  constructor(profile,onMessage){
  this.profile=profile;this.receive=onMessage;this.retries=0;this.ping=0;this.samples=[]
@@ -33,7 +34,7 @@ export class Net{
  clearTimeout(this.timeout);clearInterval(this.timer)
  if(this.closed||ws!==this.ws)return
  this.running=false
- if(this.game&&!this.game.done&&this.retries<5){
+ if((this.game&&!this.game.done&&this.retries<5)||(!this.game&&!this.profile.token&&this.retries<2)){
  this.retries++;this.receive({k:'note',msg:'连接中断，正在重连…'})
  this.retry=setTimeout(()=>this.connect(),450*this.retries)
  }else this.receive({k:'error',msg:'连接已断开，请检查网络后重试。'})
@@ -46,31 +47,37 @@ export class Net{
  this.ws?.close()
  }
  prepare(o,g){
- let ids=[0,1,2],own=o.me<3?0:3,other=3-own
+ if(o.slots.length!==COUNT){this.close();this.receive({k:'error',msg:'请刷新页面，更新到 5V5 版本'});return}
+ let ids=Array.from({length:TEAM},(_,i)=>i),own=o.me<TEAM?0:TEAM,other=TEAM-own
  this.order=[o.me,...ids.map(i=>i+own).filter(i=>i!==o.me),...ids.map(i=>i+other)]
- this.flip=own===3
+ this.flip=own===TEAM
  this.id=i=>g.actors[this.order.indexOf(i)]
  let slots=this.order.map(i=>o.slots[i])
  g.start(slots[0].gun,1,slots[0].nick,slots)
- g.actors.forEach((a,j)=>{a.slot=this.order[j];a.faction=Number(a.slot>=3)})
+ g.actors.forEach((a,j)=>{a.slot=this.order[j];a.faction=Number(a.slot>=TEAM)})
  this.game=g;this.fresh=true;this.buffer=[];this.history=[];this.errX=this.errZ=0;this.sent=0;this.lastFire=-10000
  this.lastCmd=-1;this.shown=null;this.yDrift=0;this.jitter=0;this.prevMS=null
  this.send({k:'loaded'})
  }
- snap([ms,b,r,nb,nr,rows,events,done]){
+ snap([ms,b,r,nb,nr,rows,events,done,world=[]]){
  let g=this.game,p=g.me,now=performance.now(),old=g.owner
  g.time=ms/1000;g.left=max(0,LIMIT-g.time);g.score=this.flip?[r/1000,b/1000]:[b/1000,r/1000]
  g.inZone=this.flip?[nr,nb]:[nb,nr];g.contested=!!(nb&&nr)
  g.owner=g.contested?-1:g.inZone[0]?0:g.inZone[1]?1:-1
  if(old!==g.owner)g.event('captured',g.owner)
  g.ping=this.ping
- for(let i=0;i<6;i++){
+ readWorld(g,world)
+ for(let i=0;i<COUNT;i++){
  let a=this.id(i),v=rows[i]
  let respawn=a.dead&&v[7]===0
+ a.nemesis=this.order.indexOf(v[24])
+ const state=v[21]|0
+ if(a!==p||respawn||this.fresh||now-(this.lastItem||-2000)>min(1100,this.ping+110)||v[20]>=this.lastItem){a.frag=(state>>1)&1;a.smoke=(state>>2)&1}
+ if(a!==p){a.prone=!!(state&1);a.climbing=!!(state&8);a.aim=v[22]/100;a.kick=v[23]/100}
  a.hp=v[6];a.dead=v[7]/100;a.pass=v[11]/100;a.kills=v[12];a.deaths=v[13];a.occupy=v[14];a.streak=v[15];a.bot=!v[17]
  if(this.fresh||respawn){
  a.x=v[0]/100;a.z=v[2]/100;a.y=v[1]/100;a.yaw=v[3]/1000;a.pitch=v[4]/1000;a.vy=v[16]/100
- a.eye=v[5]/100;a.skid=v[18]/100;a.heading=v[19]/1000;a.cool=0;a.step=0;a.move=0;a.gait=0
+ a.eye=v[5]/100;a.skid=v[18]/100;a.heading=v[19]/1000;a.cool=0;a.step=0;a.move=0;a.gait=0;a.prone=!!(state&1);a.leap=a.throwCD=0;a.hang=null;a.standLock=false;a.wasLow=false
  if(a===p){this.history.length=0;this.errX=this.errZ=0;this.lastFire=-10000;this.justLoaded=0;a.aim=0;a.kick=0}
  }
  if(a===p){
@@ -85,7 +92,9 @@ export class Net{
  }
  this.errX=v[0]/100+offX-p.x;this.errZ=v[2]/100+offZ-p.z
  let dy=v[1]/100+offY-p.y
- if(a.dead||hypot(this.errX,this.errZ)>3.15){
+ if(a.dead)a.hang=null
+ if(a.hang){this.errX=this.errZ=this.yDrift=0}
+ else if(a.dead||hypot(this.errX,this.errZ)>3.15){
   a.x=v[0]/100;a.z=v[2]/100;a.y=v[1]/100;a.vy=v[16]/100
   this.history.length=0;this.errX=this.errZ=this.yDrift=0
  }else if(Math.abs(dy)>.63){
@@ -106,26 +115,28 @@ export class Net{
  this.prevMS=ms
  this.buffer.push({ms,rows});if(this.buffer.length>10)this.buffer.shift()
  this.arrival=now;this.fresh=false
- for(let [type,i,j,k,l,m] of events){
+ for(let [type,i,j,k,l,m,extra] of events){
  const a=this.id(i)
  if(type===0&&a!==p){
  let end=V(j/100,k/100,l/100),src=V(a.x,a.y+a.eye,a.z)
  g.event('shot',{a,end,src,dir:end.clone().sub(src).normalize(),victim:m})
  }
  if(type===1)g.event('damage',{a,t:this.id(j),dmg:k,head:l})
- if(type===2)g.event('kill',{a,t:this.id(j),head:k,count:l})
+ if(type===2)g.event('kill',{a,t:this.id(j),head:k,count:l,revenge:!!m,cause:extra})
  if(type===3)g.event('spawn',a)
+ if(type===4)g.event('puff',{a,x:j/100,y:k/100,z:l/100,kind:m})
  }
  if(done){g.done=true;this.close();g.event('gameover')}
  }
  transmit(c,force=false){
  if(!this.running)return
  const a=this.game.me,now=performance.now()
- let mask=+c.fast|+c.low<<1|+c.aim<<2|+c.fire<<3|+c.jump<<4|+c.load<<5|+c.tap<<6|+c.duckTap<<7
+ let mask=+c.fast|+c.low<<1|+c.aim<<2|+c.fire<<3|+c.jump<<4|+c.load<<5|+c.tap<<6|+c.duckTap<<7|+!!c.prone<<8|(c.item||0)<<9
  let key=mask+':'+Math.round(c.x*20)+':'+Math.round(c.z*20)
  if(!force&&now-this.sent<26&&this.lastCmd===key)return
- if(this.ws.bufferedAmount>4096)return
+ if(this.ws.bufferedAmount>4096&&!c.item&&!c.jump&&!c.duckTap)return
  if(c.jump)this.jumped=now
+ if(c.item)this.lastItem=now
  if(c.load)this.justLoaded=now
  this.lastCmd=key;this.sent=now
  this.send([+c.x.toFixed(3),+c.z.toFixed(3),+a.yaw.toFixed(5),+a.pitch.toFixed(5),mask,Math.max(1,Math.round(now-(this.frameTime||0))),Math.round(this.shown||0)])
@@ -159,7 +170,7 @@ export class Net{
  let one=this.buffer[0],two=one
  for(let v of this.buffer){two=v;if(v.ms>=target)break;one=v}
  let k=clamp((target-one.ms)/max(1,two.ms-one.ms))
- for(let i=0;i<6;i++){
+ for(let i=0;i<COUNT;i++){
  let a=this.id(i);if(a===p)continue
  let u=one.rows[i],v=two.rows[i]
  let frac=hypot(u[0]-v[0],u[2]-v[2])>260?1:k

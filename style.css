@@ -41,8 +41,8 @@ header{top:4.2%}footer{bottom:3.3%}
 .equip i{height:1px;flex:1;background:linear-gradient(90deg,#dae0e352,#dae0e316)}
 .locked{font-size:.88em;letter-spacing:.03em;display:flex;align-items:center;gap:.3em;text-shadow:0 1px 4px #000}
 .locked svg{width:1.2em;height:1.2em}
-#hero .weapons{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap);margin-bottom:calc(2.3 * var(--unit));animation-delay:.19s}
-.weapons button{width:100%;height:clamp(69px,calc(11 * var(--unit)),146px);padding:0 8%;background:linear-gradient(105deg,#13222bf0,#121d27ce);border:1px solid #b2cad46b;color:#d8e1e6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7%;box-shadow:0 3px 12px #0003}
+#hero .weapons{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--gap);margin-bottom:calc(2.3 * var(--unit));animation-delay:.19s}
+.weapons button{grid-column:span 4;width:100%;height:clamp(69px,calc(11 * var(--unit)),146px);padding:0 8%;background:linear-gradient(105deg,#13222bf0,#121d27ce);border:1px solid #b2cad46b;color:#d8e1e6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7%;box-shadow:0 3px 12px #0003}
 .profile{width:100%;height:44%;stroke:none;filter:drop-shadow(0 2px 2px #0005)}
 .weapons button span{display:flex;width:100%;align-items:baseline;justify-content:space-between;font-size:clamp(14px,calc(1.86 * var(--unit)),24px);font-weight:bold;letter-spacing:.04em;white-space:nowrap}
 .weapons em{font:600 .84em Bahnschrift,Arial,sans-serif;opacity:.8}
@@ -153,3 +153,31 @@ header.edge{justify-content:flex-end}
 #touch{--P:72px;--R:40px;--F:48px;--step:4px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+#hero .weapons button:nth-child(n+4){grid-column:span 3}
+#hero .weapons button:nth-child(n+4) span{font-size:clamp(13px,calc(1.78 * var(--unit)),22px)}
+#hero .weapons button:nth-child(n+4) em{font-size:.72em}
+#proneT{bottom:var(--base);right:var(--rail)}
+#touch .kit{width:var(--R);height:var(--R);border:1px solid #d9e5f491;border-radius:20%;bottom:var(--base);background:#101925a6;color:#ffbf55}
+#touch .kit b{position:absolute;bottom:0;right:1px;background:#0b182dcc;color:white;font:bold 12px/1.16 Arial;min-width:13px;border-radius:4px}
+#touch .kit svg{width:65%;height:65%}
+#touch #smokeT{color:#c9faff;left:calc(37.5% - var(--R))}
+#touch #fragT{left:calc(37.5% - 2 * var(--R) - 6px)}
+#touch .kit:disabled{opacity:.43}
+#touch.replaying>:not(#pauseT){display:none}
+@media(max-height:680px),(max-width:950px){
+ #hero .weapons button:nth-child(n+4) em{display:none}
+ #hero .weapons button:nth-child(n+4) span{justify-content:center}
+}
+@media(max-height:500px) and (orientation:landscape){
+ #hero .weapons button:nth-child(n+4) span{font-size:12px}
+}
+
+@media(max-width:725px) and (orientation:landscape){
+ #hero .weapons em{display:none}
+ #hero .weapons button span{justify-content:center}
+}
+@media(max-height:342px) and (orientation:landscape){
+ #hero .summary{display:block;font-size:11px;margin:0}
+ #hero .equip{margin:1px 0 3px}
+}

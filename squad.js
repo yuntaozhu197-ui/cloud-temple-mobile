@@ -1,0 +1,151 @@
+import {hypot,sin,cos,PI} from './art.js'
+import {zonesize} from './map.js'
+import {TEAM} from './rules.js'
+const dist=(a,b)=>hypot(a.x-b.x,a.z-b.z)
+const point=(x,z)=>({x,z})
+const front=a=>a.team?-1:1
+const lane=a=>((a.id%TEAM+a.deaths)%2?1:-1)*front(a)
+
+// Each side maintains a short-lived shared sighting. A target still has to be
+// visible to the individual character to count as a target.
+export function teamOrders(g,inputs){
+ for(const side of [0,1]){
+  const squad=g.actors.filter(a=>a.team===side),plan=g.orders[side]
+  const bots=squad.filter(a=>inputs?!inputs[a.id]:a!==g.me)
+  const alive=squad.filter(a=>!a.dead)
+  const inside=alive.filter(a=>a.y<4&&dist(a,g.point)<=zonesize)
+  plan.urgent=g.inZone[1-side]>0&&!inside.length||g.score[1-side]>39&&g.owner!==side||g.left<14
+  if((plan.until||0)<g.time)plan.target=null
+  const roles=bots.length>=5?['hold','left','right','roof','window']:
+   bots.length===4?['hold','left','roof','window']:bots.length===3?['hold','right','roof']:['hold','left']
+  for(let i=0;i<bots.length;i++){
+   const a=bots[i]
+   if(a.role)continue
+   const k=roles[i]||'hold'
+   a.role=a.deaths%2?({left:'right',right:'left',roof:'window',window:'roof'}[k]||k):k
+   if(plan.urgent&&g.left<18)a.role='hold'
+  }
+ }
+}
+function upstairs(a){
+ const s=front(a),f=lane(a),r=(u,v)=>point(u*f,v*s)
+ const path=[r(11.98,29.5),r(12.2,28.5),r(12.2,19.36)]
+ if(a.role==='roof')path.push(r(12.2,10.08),r(10,9.61),r(10,6.95))
+ else path.push(r(7.77,19.36),r(7.77,7.77))
+ return path
+}
+function groundRoute(g,a,plan){
+ const order=g.orders[a.team],s=front(a)
+ const flank=a.role==='left'?-s:a.role==='right'?s:0
+ let route=[]
+ const add=(x,z)=>route.push(...plan(g.nav,route.at(-1)||a,x,z))
+ if(flank&&Math.abs(a.z)>21&&!order.urgent){
+  if((a.deaths+a.id)%3===0){
+   add(flank*16,29*s);add(flank*27,22*s);add(flank*27,11*s);add(flank*16,11*s)
+  }else{add(flank*15.8,24*s);add(flank*15.8,11*s)}
+  add(flank*5.4,11*s)
+ }
+ const n=a.id%TEAM
+ const angle=(n*.4+a.team)*PI+g.time*.18
+ const reach=order.urgent?2.1:3.1+Math.random()*3
+ add(cos(angle)*reach,sin(angle)*reach)
+ return route
+}
+function watch(g,a,see){
+ const order=g.orders[a.team]
+ let chosen,best=36
+ for(const q of g.actors){
+  if(q.dead||q.team===a.team||q.pass>0)continue
+  const d=dist(a,q)
+  if(d>36)continue
+  const cost=d*(q===a.attack?.76:1)*(order.target===q?.81:1)*(dist(g.point,q)<zonesize?.78:1)
+  if(cost<best&&see(a,q,g.clouds)){chosen=q;best=cost}
+ }
+ if(chosen){
+  if(!order.target||order.target.dead||dist(chosen,g.point)<dist(order.target,g.point)){
+   order.target=chosen;order.last=point(chosen.x,chosen.z)
+  }
+  if(order.target===chosen){order.until=g.time+1.25;order.last=point(chosen.x,chosen.z)}
+ }
+ if(chosen!==a.attack)a.delay=.22+Math.random()*.21+(a.team&&!g.online?[.23,0,-.055][g.level]:0)
+ a.attack=chosen
+}
+export function moveBot(g,a,dt,plan,slide,vertical,see){
+ const s=front(a),order=g.orders[a.team]
+ a.skid=0;a.sprint=false;a.hang=null
+ a.wait-=dt;a.sense-=dt;a.delay-=dt
+ if(a.sense<=0){
+  a.sense=.12+Math.random()*.082
+  watch(g,a,see)
+ }
+ if(a.attack?.dead)a.attack=null
+ let t=a.attack,high=a.role==='roof'||a.role==='window'
+ let v=4.35,ix=0,iz=0,atPost=false
+ if(high){
+  if(!a.route)a.route=upstairs(a)
+  while(a.route.length&&dist(a,a.route[0])<.16)a.route.shift()
+  atPost=!a.route.length
+  if(atPost)a.hold+=dt
+  if(a.stuck>1.3||a.hold>(order.urgent?3:14)||g.left<12){
+   if(a.y>3){
+    const w=a.role==='window'
+    a.role='return'
+    a.route=w?[point(lane(a)*7.77,s*5.1)]:[point(lane(a)*10,s*4.9)]
+   }else{a.role='hold';a.route=null}
+   high=atPost=false;a.stuck=0
+  }
+ }
+ const returning=a.role==='return'
+ if(returning&&a.y<.15){a.role='hold';a.route=null;a.way=[];a.wait=0}
+ if(a.route){
+  const goal=a.route[0]
+  if(goal){ix=goal.x-a.x;iz=goal.z-a.z;v=4.95}
+ }else{
+  if(a.stuck>.55||(!a.way.length&&a.wait<=0)){
+   a.way=groundRoute(g,a,plan);a.wait=.7+Math.random();a.stuck=0
+  }
+  while(a.way.length&&dist(a,a.way[0])<.45)a.way.shift()
+  if(a.way[0]){ix=a.way[0].x-a.x;iz=a.way[0].z-a.z}
+ }
+ const cycle=(g.time+a.phase)%7.5
+ const near=dist(a,g.point)<zonesize-.35
+ const stay=!high&&!returning&&near&&!order.urgent
+ a.prone=!!((atPost&&a.role==='roof'&&cycle<3.4)||(stay&&cycle<1.65&&a.role==='hold'))&&a.vy===0
+ let crouch=atPost?(a.role==='window'?cycle>5.6:cycle<5.4):stay&&(cycle>4.2||a.reload>0)
+ if(a.prone||crouch){
+  const saved=a.eye
+  a.eye=a.prone?.48:.97
+  if(t&&!see(a,t,g.clouds)){crouch=false;a.prone=false}
+  a.eye=saved
+ }
+ a.eye+=((a.prone?.48:crouch?.97:1.59)-a.eye)*(1-Math.exp(-dt*15))
+ if(t){
+  const d=dist(a,t)
+  a.yaw=Math.atan2(t.x-a.x,a.z-t.z)
+  a.pitch=Math.atan2(t.y+t.eye*.81-a.y-a.eye,d)
+  if(a.delay<=0&&a.cool<=0&&!a.reload&&see(a,t,g.clouds))g.shoot(a,t)
+  if(!high&&!returning&&near&&!order.urgent){
+   v=1.7;ix=cos(a.yaw)*a.strafe;iz=sin(a.yaw)*a.strafe
+   if(Math.random()<dt||dist(a,g.point)>zonesize-1.4&&(ix*a.x+iz*a.z)>0)a.strafe*=-1
+  }
+ }else if(atPost||stay&&order.target){
+  const face=order.target?order.last:g.point
+  a.yaw=Math.atan2(face.x-a.x,a.z-face.z)+.19*sin(g.time*1.44+a.phase)
+  a.pitch=Math.atan2(1.16-a.y-a.eye,dist(a,face))
+ }else if(ix||iz){a.yaw=Math.atan2(ix,-iz);a.pitch*=Math.exp(-7*dt)}
+ if(a.mag===0||!t&&a.mag<2)g.load(a)
+ if(!a.route)for(const q of g.actors){
+  if(q===a||q.dead)continue
+  const d=dist(q,a)
+  if(d<1.04&&Math.abs(q.y-a.y)<1.7){ix+=(a.x-q.x)*(1.04-d)*1.4;iz+=(a.z-q.z)*(1.04-d)*1.4}
+ }
+ if(a.prone)v=.54
+ else if(crouch)v=1.52
+ else if(!g.online&&a.team&&g.level===0)v*=.92
+ const f=hypot(ix,iz),x=a.x,z=a.z
+ if(f>.02)slide(a,ix*v*dt/f,iz*v*dt/f)
+ const leap=returning&&a.y>4&&a.y<5.2&&Math.abs(a.z)>7.1&&a.vy===0
+ vertical(a,dt,leap)
+ a.move=hypot(x-a.x,z-a.z)/dt/4.25
+ if(a.move<.12&&f>.12)a.stuck+=dt;else a.stuck=0
+}

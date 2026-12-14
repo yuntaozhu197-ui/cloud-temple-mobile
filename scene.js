@@ -5,6 +5,9 @@ import {viewWeapon,guns} from './actors.js'
 import {avatar} from './avatars.js'
 import {pose} from './motion.js'
 import {crew} from './crew.js'
+import {COUNT} from './rules.js'
+import {Arcade} from './arcade.js'
+import {Replay} from './replay.js'
 import {Match} from './match.js'
 export const colors=['#40c7ff','#ff5954','#ffba36']
 export class Field {
@@ -17,7 +20,9 @@ export class Field {
  camera.rotation.order='YXZ'
  this.mat=materials();this.light=sky(scene)
  this.weather=buildMap(scene,this.mat)
- this.meshes=[];this.cast=Array(6).fill(null)
+ this.meshes=[];this.cast=Array(COUNT).fill(null)
+ this.bounds=new T.Frustum();this.viewproj=new T.Matrix4();this.ball=new T.Sphere(V(),1.8)
+ this.replay=new Replay();this.arcade=new Arcade(scene);this.toss=0
  this.viewmodel=new T.Scene();this.eye=new T.PerspectiveCamera(61,camera.aspect,.015,4)
  this.viewmodel.add(new T.HemisphereLight(0xe0edff,0xbab1a0,1.9))
  let light=new T.DirectionalLight(0xffe1bd,2.8);light.position.set(2,3,-1);this.viewmodel.add(light)
@@ -36,11 +41,9 @@ export class Field {
  this.match=new Match(event);this.sway=0;this.roll=0;this.active=-1;this.lastTime=-1
  }
  dress(){
-  const self=this.match.me,s=crew[self.skin]
-  for(const v of this.view){v.sleeve.color.set(s.coat);v.cuff.color.set(s.trim)}
+  this.viewer=-1
   for(const a of this.match.actors){
    const old=this.cast[a.slot]
-   if(a===self){old?.dispose();this.cast[a.slot]=null;continue}
    let h=old
    if(!old||old.skin!==a.skin||old.faction!==a.faction){
     old?.dispose()
@@ -76,6 +79,8 @@ export class Field {
  shot({a,end,src,dir,victim}){
  if(!a||!end||!src||this.fx.length>144)return
  const vector=v=>Array.isArray(v)?V(...v):V(v.x,v.y,v.z)
+ this.replay.shot(a.id,this.match.time)
+ if(this.match.me.dead)return
  let player=a.id===0,s=vector(src)
  end=vector(end);dir=dir?vector(dir):end.clone().sub(s).normalize()
  if(player){
@@ -87,6 +92,7 @@ export class Field {
  let f=this.effect('spray');f.scale.setScalar(.92);this.add(f,s,.072)
  }
  let d=s.distanceTo(end)
+ if(a.weapon===6)return
  if(d>1.25){
  let l=min(d*.46,R(.53,2.4)),t=this.effect('trail')
  this.add(t,s.clone().lerp(end,player?.54:R(.26,.72)),.046);t.scale.z=l;t.lookAt(end)
@@ -99,43 +105,55 @@ export class Field {
  for(let i=0;i<count;i++)this.add(this.effect('chip'),u,.42,V(R(-1,1),R(.6,2.8),R(-1,1)).addScaledVector(dir,-1.7))
  }
  render(dt){
- const g=this.match,p=g.me,r=this.renderer,c=this.camera,aim=clamp(g.aim||0),tm=g.time||0
- if(!p)return
+ const g=this.match,r=this.renderer,c=this.camera
+ if(!g.me)return
+ const replay=this.playback=this.replay.view(g),state=replay||g,p=state.me,aim=clamp(p.aim||0),tm=state.time||0
+ if(this.viewer!==p.id){
+  this.viewer=p.id;this.active=-1
+  for(const h of this.cast)if(h)h.x=null
+  const s=crew[p.skin]
+  for(const v of this.view){v.sleeve.color.set(s.coat);v.cuff.color.set(s.trim)}
+ }
+ this.toss=max(0,this.toss-dt)
+ const tuck=replay?0:p.hang?1:sin(PI*this.toss/.42)
  const weapon=guns[p.weapon]?p.weapon:0,w=guns[weapon],v=this.view[weapon],mesh=v.root
  if(weapon!==this.active||tm<this.lastTime){
  this.active=weapon;this.sway=0
  this.view.forEach((variant,i)=>{variant.root.visible=i===weapon;variant.flash.visible=false})
  }
  this.lastTime=tm
- let wnd=p.dead?clamp((3-p.dead)*2.3):0
+ let wnd=p.dead&&!replay?clamp((3-p.dead)*2.3):0
  const skid=p.skid?sin(PI*p.skid/.68):0
- let step=p.step||0,k=g.kick||0,motion=min(1.35,p.gait||0)*(1-aim*.89)*(p.skid||p.vy?.08:1)
+ let step=p.step||0,k=p.kick||0,motion=min(1.35,p.gait||0)*(1-aim*.89)*(p.skid||p.vy?.08:1)
  const bob=(-.67*cos(step*2)+.18*sin(step))*motion
  c.position.set(p.x,(p.y||0)+(p.eye||1.59)+.032*bob-wnd*.78,p.z)
  c.rotation.set((p.pitch||0)+k*.006-wnd*.12,-(p.yaw||0),.003*sin(step)*motion+wnd*.24+.055*skid*(1-aim),'YXZ')
  const base=70+max(0,1.34-c.aspect)*13
  const fov=w.scope?360/PI*Math.atan(Math.tan(base*PI/360)/w.scope):w.zoom+base-70
- c.fov=base+(fov-base)*aim+(g.sprint?4*clamp(p.gait):0)+skid*6*(1-aim);c.updateProjectionMatrix()
+ c.fov=base+(fov-base)*aim+(p.sprint?4*clamp(p.gait):0)+skid*6*(1-aim);c.updateProjectionMatrix()
  c.updateMatrixWorld()
+ this.bounds.setFromProjectionMatrix(this.viewproj.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse))
  for(const h of this.cast)if(h)h.group.visible=false
- for(let a of g.actors){
+ for(let a of state.actors){
  if(!a||a===p)continue
  let h=this.meshes[a.id]=this.cast[a.slot],v=a.dead?clamp((3-a.dead)*3):0
- h.group.visible=(v===0||a.dead>1.82)&&Math.hypot(a.x-p.x,a.z-p.z)>(a.team?.45:1.36)
- if(!h.group.visible)continue
+ h.group.visible=(v===0||a.dead>1.82)&&Math.hypot(a.x-p.x,a.z-p.z)>(a.team!==p.team?.45:1.36)
+ this.ball.center.set(a.x,a.y+1,a.z)
+ if(!h.group.visible||!this.bounds.intersectsSphere(this.ball)){h.group.visible=false;h.x=null;continue}
  if(!a.team){
  let dx=a.x-p.x,dz=a.z-p.z,off=Math.abs(dx*cos(p.yaw)+dz*sin(p.yaw)),fwd=dx*sin(p.yaw)-dz*cos(p.yaw)
  let fade=fwd>0?clamp((off-.36)/.55)+clamp((fwd-6)/7):1
- let visible=clamp(.07+fade*.93)
+ let visible=replay?1:clamp(.07+fade*.93)
  for(const mat of h.mats){mat.opacity=visible;mat.depthWrite=visible>.55}
  }
  h.group.position.set(a.x,a.y||0,a.z);h.group.rotation.y=-(a.yaw||0)
  pose(h,a,dt,tm)
  }
- this.weather(tm,g.point||points[0],colors[g.owner]||colors[2])
+ this.weather(tm,g.point||points[0],g.owner===-1?colors[2]:colors[g.owner^g.me.faction])
+ this.arcade.draw(state,c,dt,!!replay)
  for(let i=this.fx.length-1;i>=0;i--){
  let a=this.fx[i];a.t-=dt
- if(a.t<=0){
+ if(a.t<=0||replay){
  this.scene.remove(a.mesh)
  const pool=a.mesh.userData.pool
  if(pool&&pool.length<72)pool.push(a.mesh)
@@ -145,18 +163,18 @@ export class Field {
  if(a.vel){a.vel.y-=dt*8;a.mesh.position.addScaledVector(a.vel,dt)}
  }
  r.clear();r.render(this.scene,c)
- if(p.dead)return
+ if(p.dead&&!replay)return
  let reload=p.reload?sin(PI*(1-p.reload/w.reload)):0
- this.sway+=((g.sprint?clamp(p.gait):0)-this.sway)*(1-Math.exp(-dt*12))
+ this.sway+=((p.sprint?clamp(p.gait):0)-this.sway)*(1-Math.exp(-dt*12))
  let hip=1-aim,spr=this.sway*hip
  this.eye.fov=61+(v.aimFov-61)*aim;this.eye.updateProjectionMatrix()
  v.ticks.visible=aim>.9
  let aspectMul=clamp(c.aspect*.83,.44,1)
  mesh.position.set((.207*aspectMul+.012*sin(step)*motion+.002*sin(tm*2))*hip-.058*reload-.078*spr,
- (-.134+bob*.009-.019*spr+.003*cos(tm*2))*hip-.108*reload+.005*k,
+ (-.134+bob*.009-.019*spr+.003*cos(tm*2))*hip-.108*reload+.005*k-.22*tuck,
  -.094+.056*hip+.041*k+.063*reload)
  mesh.rotation.set(.018*hip+(.014+.043*hip)*k-.1*spr+.28*reload,.124*hip+.016*bob*hip+.46*spr-.155*reload,
- -.04*hip-.33*skid*hip-.75*reload+.195*spr-.019*cos(step)*motion*hip,'YXZ')
+ -.04*hip-.42*tuck-.33*skid*hip-.75*reload+.195*spr-.019*cos(step)*motion*hip,'YXZ')
  v.flash.visible=k>.51;this.flashLamp.intensity=k>.51?.59:0
  this.flashLamp.position.set(.02,-.137,-.818)
  r.clearDepth();r.render(this.viewmodel,this.eye)

@@ -1,16 +1,20 @@
 <!DOCTYPE html>
 <html lang="zh-CN" data-type="software"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="screen-orientation" content="landscape"><meta name="x5-orientation" content="landscape"><meta name="x5-fullscreen" content="true"><meta name="full-screen" content="yes">
-<title>烬港行动 · 3V3 第一人称占点团竞</title><meta name="page-type" content="software"><meta name="site-kind" content="gaming"><meta name="description" content="在旧港工业区进行 3 对 3 单据点团竞，和队友一起累计占领 40 秒。"><meta property="og:title" content="烬港行动"><meta property="og:description" content="3 对 3 第一人称占点团竞"><meta name="theme-color" content="#0a1117"><style>/*STYLE*/</style>
+<title>烬港行动 · 5V5 第一人称占点团竞</title><meta name="page-type" content="software"><meta name="site-kind" content="gaming"><meta name="description" content="在旧港工业区进行 5 对 5 单据点团竞，和队友一起累计占领 45 秒。"><meta property="og:title" content="烬港行动"><meta property="og:description" content="5 对 5 第一人称占点团竞"><meta name="theme-color" content="#0a1117"><style>/*STYLE*/</style>
 </head>
 <body>
 <svg style="position:absolute;width:0;height:0" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
 <symbol id="rifle" viewBox="0 0 230 66"><g fill="currentColor"><path d="M4 27L9 23H42L45 19H76V15H86V19H126L131 17H165V20H177V16L181 12H184V25H212V22H226V32H212V30H183L180 36H133L128 41H119L108 37H94L85 42H77L70 38H60L46 35L30 44L10 52H4Z"/><path d="M66 35L61 56L66 58H79L78 54L81 42L90 39M104 37Q107 54 118 64L137 59Q126 48 124 35M63 21L62 11L67 8H76L82 14L80 21M105 20L108 13H131L135 19M97 14V6H106V3H130V6H140V15H129V12H109V14"/><path d="M78 40Q94 53 103 36" stroke="currentColor" stroke-width="3" fill="none"/></g><g fill="#172129"><path d="M15 29H47L34 32L16 34M134 25H141V28H134ZM144 25H151V28H144ZM154 25H161V28H154ZM164 25H171V28H164ZM74 23H101V26H74ZM53 26H57V30H53Z"/><path d="M113 40L122 59M118 40L128 57M21 37L19 42L35 36" stroke="#172129" stroke-width="1.8"/></g></symbol>
-<symbol id="smg" viewBox="0 0 230 66"><g fill="currentColor"><path d="M25 21H70V18H84V14H94V19H151L158 16H167L170 23H182V26H203V23H212V36H202V33H181V37H168L161 41H150L147 36H92L85 40H68V32H54L34 46H26Z"/><path d="M81 35L75 57L90 58L95 39M119 33L125 63L139 62L134 32M100 20V13L105 7H120L123 13V20M132 18L135 13H142V19M155 20L161 10H166V17M67 28L32 42V47L67 34Z"/><path d="M90 37Q109 55 116 34" stroke="currentColor" stroke-width="3" fill="none"/></g><path fill="#172129" d="M32 26H65V30H49L32 38ZM103 23H131V27H103ZM139 24H145V30H139ZM148 24H154V30H148ZM157 24H163V30H157ZM107 16V11H116V16Z"/></symbol>
+<symbol id="smg" viewBox="0 0 230 66"><g fill="currentColor"><path d="M25 21H70V18H84V14H94V19H151L158 16H167L170 23H182V26H203V23H212V36H202V33H181V37H168L161 41H150L147 36H92L85 40H68V32H54L34 46H26Z"/><path d="M81 35L75 57L90 58L95 39M119 33L125 63L139 62L134 32M100 20V13L105 7H120L123 13V20M132 18L135 13H142V19M155 20L161 10H166V17M67 28L32 42V47L67 34Z"/><path d="M90 37Q109 55 116 34" stroke="currentColor" stroke-width="3" fill="none"/></g><path fill="#172129" d="M32 26H65V30H49L32 38ZM103 23H131V27H103ZM139 24H145V30H139ZM148 24H154V30H148ZM157 24H165V50H157ZM107 16V11H116V16Z"/></symbol>
 <symbol id="marksman" viewBox="0 0 230 66"><g fill="currentColor"><path d="M4 24H10L13 20H49L53 26H65L71 21H89V18H117V20H156L163 23H178V26H209V23H226V33H209V30H178V36H126L117 40H99L84 37H72L59 39H41L17 49H4Z"/><path d="M60 34L55 56L68 58L75 36H93L94 56H113L111 36H101V12H108V22H78V12H87V22H70V16L76 15V19H62V15H67V22H60V29ZM69 5H88V7H101V3H109L112 8L126 5H134V16H126L111 13H89V15H69Z"/><path d="M71 40Q82 50 95 39" stroke="currentColor" fill="none" stroke-width="3"/></g><path fill="#172129" d="M13 30H52L41 35L15 41ZM71 26H97V29H71ZM119 25H132V29H119ZM136 25H149V29H136ZM153 25H166V29H153ZM99 43H101V54H99ZM105 43H107V54H105Z"/></symbol>
 <symbol id="sniper" viewBox="0 0 230 66"><g fill="currentColor"><path d="M2 26H7L9 23H41L48 27H57L62 22H88L92 19H109L111 22H143L148 25H202V22H229V32H201V29H153L148 34H109L103 37H83L77 40H58L51 35H43L12 46H3Z"/><path d="M51 33L45 53L53 57L61 52L65 36M79 33L78 49H95L95 35M99 24V13H105V24M69 23V14H76V23M53 5H70L76 8H84V4H93V8H106L117 3H128V18H117L106 14H75L69 17H53Z"/><path d="M61 37Q63 48 79 39M126 33L116 57H110M131 33L145 56H151" stroke="currentColor" stroke-width="3.5" fill="none"/></g><path fill="#172129" d="M12 30H43L26 35H12ZM65 26H90V29H65ZM109 26H119V29H109ZM122 26H132V29H122ZM135 26H142V29H135ZM205 24H208V30H205ZM213 24H216V30H213ZM221 24H224V30H221Z"/></symbol>
-<symbol id="scatter" viewBox="0 0 230 66"><path fill="currentColor" d="M13 24L17 21H51L62 25L66 19H99L108 22H198V19H204L209 23V31H184V38H162L157 42H124L119 38H107L100 36H68L57 44L50 43L22 54L13 54ZM62 35L57 55H71L77 36"/><path d="M76 38Q89 49 97 35" fill="none" stroke="currentColor" stroke-width="3"/><path fill="#172129" d="M19 28H46L20 38ZM70 24H98V28H70ZM116 29H181V32H116ZM126 34H129V39H126ZM133 34H136V39H133ZM140 34H143V39H140ZM147 34H150V39H147ZM154 34H157V39H154Z"/></symbol>
+<symbol id="scatter" viewBox="0 0 230 66"><path fill="currentColor" d="M13 24L17 21H51L62 25L66 19H99L108 22H198V19H204L209 25V51H184V38H162L157 42H124L119 38H107L100 36H68L57 44L50 43L22 54L13 54ZM62 35L57 55H71L77 36"/><path d="M76 38Q89 49 97 35" fill="none" stroke="currentColor" stroke-width="3"/><path fill="#172129" d="M19 28H46L20 38ZM70 24H98V28H70ZM116 29H181V32H116ZM126 34H129V39H126ZM133 34H136V39H133ZM140 34H145V59H140ZM147 34H150V39H147ZM154 34H157V39H154Z"/></symbol>
 <symbol id="heavy" viewBox="0 0 230 66"><g fill="currentColor"><path d="M3 20H40L50 23H62L69 16H131L139 20H175V24H194V21H217V31H194V29H172V35H141L135 40H80L77 43H51L49 36H40L11 50H3ZM53 36L47 57H62L67 39M86 35V59L92 63H124L129 58V35M71 18L72 11H89L93 15V20M122 18V7H152V11H130V20M162 21V14H168L170 21Z"/><path d="M141 33L130 59H126M149 33L160 58H166M62 41Q75 51 85 40" fill="none" stroke="currentColor" stroke-width="3"/></g><path fill="#172129" d="M10 26H37L11 37ZM65 24H87V29H65ZM95 22H121V24H95ZM134 24H141V28H134ZM145 24H152V28H145ZM156 24H163V28H156ZM94 42H122V46H94ZM96 48H99V58H96ZM104 48H107V58H104ZM112 48H115V58H112ZM120 48H123V58H120Z"/></symbol>
+<symbol id="comet" viewBox="0 0 230 66"><path fill="currentColor" d="M6 8h17l15 7h44v-5h13v4h29V9h17v5h29v-4h21l25 10 12 9-12 9-25 9h-21v-4h-30v5h-12l-6-5h-14l8 19H97L85 43H59L47 60H31l11-19h-4l-15 8H6Z"/><path fill="#172129" d="M16 13h5v31h-5ZM47 19h6v20h-6Zm12 0h6v20h-6Zm74 0h6v20h-6Zm44-3h6v26h-6ZM78 25h39v7H78ZM203 22l11 7-11 6Z"/></symbol>
+<symbol id="proneIcon" viewBox="0 0 32 32"><circle cx="24" cy="10" r="3.5" fill="currentColor" stroke="none"/><path d="M2 21L10 17L18 16L22 21L30 18M3 16L11 18M3 25H30" stroke-linecap="round" stroke-width="3.2"/></symbol>
+<symbol id="fragIcon" viewBox="0 0 32 32"><path stroke-width="2.2" d="M11 11V6L17 3L21 9M17 4L24 5L28 13"/><circle cx="14" cy="19" r="10" fill="currentColor" stroke="none"/><path stroke="#473629" d="M6 16L22 20M8 21L19 24M14 11L10 26M19 13L16 27"/></symbol>
+<symbol id="smokeIcon" viewBox="0 0 32 32"><g transform="rotate(27 16 16)"><path d="M10 10H22V29H10ZM14 10V6H19V10M11 17H22M11 23H22" stroke-width="2.5"/><path d="M17 5C10 1 24 4 19 0"/></g></symbol>
 <symbol id="team" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21V19A7 6 0 0 1 16 19V21M15 4A4 4 0 0 1 15 12M17 14Q22 14 22 21"/></symbol>
 <symbol id="lockIcon" viewBox="0 0 24 24"><path d="M5 10H19V21H5ZM8 10V7A4 4 0 1 1 16 7V10M12 14V17"/></symbol>
 <linearGradient id="frost" x1="0%" x2="100%" y1="0%" y2="0%"><stop stop-color="#a0a4b0"/><stop offset=".38" stop-color="#fff"/><stop offset=".63" stop-color="#dddde0"/><stop offset="1" stop-color="#7e8995"/></linearGradient>
@@ -44,9 +48,9 @@
 <button class="ico" id="settings" title="游戏设置" aria-label="游戏设置"><svg><use href="#cog"/></svg></button></div>
 </header>
 <section id="hero" data-enter>
-<div class="eyebrow"><b>3V3</b><span></span>占点团竞</div>
+<div class="eyebrow"><b>5V5</b><span></span>占点团竞</div>
 <h1>烬港行动</h1>
-<div class="summary">争夺中央据点，累计占领 <strong>40</strong> 秒获胜</div>
+<div class="summary">争夺中央据点，累计占领 <strong>45</strong> 秒获胜</div>
 <div class="equip"><span>选择武器</span><i></i><span class="locked"><svg><use href="#lockIcon"/></svg>开局后锁定</span></div>
 <div class="weapons" role="group" aria-label="选择本局武器">
 <button id="w0" aria-pressed="true"><svg class="profile"><use href="#rifle"/></svg><span>突击步枪<em>AR-7</em></span></button>
@@ -55,6 +59,7 @@
 <button id="w3" aria-pressed="false"><svg class="profile"><use href="#smg"/></svg><span>冲锋枪<em>VX-9</em></span></button>
 <button id="w4" aria-pressed="false"><svg class="profile"><use href="#scatter"/></svg><span>霰弹枪<em>SG-6</em></span></button>
 <button id="w5" aria-pressed="false"><svg class="profile"><use href="#heavy"/></svg><span>轻机枪<em>LM-5</em></span></button>
+<button id="w6" aria-pressed="false"><svg class="profile"><use href="#comet"/></svg><span>火箭筒<em>单发</em></span></button>
 </div>
 <div class="deploy"><button class="primary" id="start">单人开战<svg><use href="#arrow"/></svg></button><button id="online"><svg><use href="#team"/></svg>联机组队</button></div>
 </section>
@@ -76,6 +81,9 @@
 <button id="loadT" data-act="load" aria-label="换弹"><svg><use href="#loadIcon"/></svg></button>
 <button id="jumpT" data-act="jump" aria-label="跳跃"><svg><use href="#jumpIcon"/></svg></button>
 <button id="lowT" data-act="low" aria-pressed="false" aria-label="蹲下"><svg><use href="#lowIcon"/></svg></button>
+<button id="proneT" data-act="prone" aria-pressed="false" aria-label="趴下"><svg><use href="#proneIcon"/></svg></button>
+<button id="fragT" class="kit" data-act="frag" aria-label="手榴弹"><svg><use href="#fragIcon"/></svg><b>1</b></button>
+<button id="smokeT" class="kit" data-act="smoke" aria-label="烟雾弹"><svg><use href="#smokeIcon"/></svg><b>1</b></button>
 <button id="pauseT" data-act="pause" aria-label="游戏菜单"><svg viewBox="0 0 24 24"><path d="M8 5V19M16 5V19" stroke-width="4"/></svg></button>
 </div>
 <div id="overlay" class="screen" hidden><div class="modal" role="dialog" aria-modal="true" aria-labelledby="heading"><div class="small">ASHPORT　 /　 04</div><button id="close" aria-label="关闭">×</button><h2 id="heading"></h2><div id="body"></div><div id="buttons"></div></div></div>

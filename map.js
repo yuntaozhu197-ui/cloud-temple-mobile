@@ -204,7 +204,19 @@ export function buildMap(scene,m={}){
  for(let j=1;j<9;j+=2)B(flat,black,x-sx*5.12,j,z+sz*5,.71,.09,.29)
  shade(x,z,16,21);debris(x-4.6*sx,front,2.4,65);debris(x+sx*4.65,z+sz*6.2,2.7,55)
  }
- for(let sx of [-1,1])for(let sz of [-1,1])factory(10*sx,13.6*sz,sx,sz)
+ for(let sx of [-1,1])for(let sz of [-1,1]){
+  factory(10*sx,13.6*sz,sx,sz)
+  // Opposing maintenance platforms leave a jumpable gap across the street.
+  const x=4.08*sx,z=9.05*sz
+  block(metal,0x506677,x,8.46,z,2.05,.32,3.45)
+  B(flat,0xffb52d,3.12*sx,8.635,z,.14,.025,3.45)
+  for(const t of [-1,1]){
+   bar(iron,3.12*sx,8.32,z+t*1.38,5.48*sx,6.54,z+t*1.38,.105)
+   B(flat,0xffb52d,x,8.64,z+t*1.67,2.05,.03,.1)
+  }
+  for(let j=0;j<3;j++)for(const t of [-1,1])
+   B(glow,0xffdb69,(3.68+j*.61)*sx,8.65,z+.25*t,.127,.02,.64,0,-.62*t*sx)
+ }
  function warehouse(side){
  let x=side*(halfWidth+.51)
  for(let i=-3;i<=3;i++){

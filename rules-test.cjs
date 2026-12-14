@@ -3,7 +3,8 @@
 const assert = require('node:assert/strict')
 const {buildSync} = require('esbuild')
 const src = `
- export {Match} from './match.js'
+ export {Match,canSee} from './match.js'
+ export {obscured} from './items.js'
  export {guns,names} from './weapons.js'
  export {initCollision,walls,points,zonesize,trace} from './map.js'
 `
@@ -35,12 +36,12 @@ function setup(weapon=0,bots=false,difficulty=1){
   const game=new Match(()=>{})
   game.start(weapon,difficulty)
   if(!bots)game.bot=()=>{}
-  assert.equal(game.actors.length,6)
-  assert.deepEqual(game.actors.map(a=>a.skin).sort(),[0,1,2,3,4,5])
-  assert.equal(new Set(game.actors.map(a=>a.name)).size,6)
+  assert.equal(game.actors.length,10)
+  assert.equal(new Set(game.actors.map(a=>a.skin)).size,6)
+  assert.equal(new Set(game.actors.map(a=>a.name)).size,10)
   assert(game.actors.every(a=>names.includes(a.name)))
-  assert.equal(game.actors.filter(a=>a.team===0).length,3)
-  assert.equal(game.actors.filter(a=>a.team===1).length,3)
+  assert.equal(game.actors.filter(a=>a.team===0).length,5)
+  assert.equal(game.actors.filter(a=>a.team===1).length,5)
   assert.equal(game.me,game.actors[0])
   assert.equal(game.me.team,0)
   assert.equal(game.left,180)
@@ -103,17 +104,17 @@ for(const team of [0,1]){
   place(a,14)
   advance(game,3*hz)
   place(a,-3)
-  advance(game,26*hz-1)
+  advance(game,31*hz-1)
   assert.equal(game.done,false)
-  assert.equal(game.score[team],40-1/hz)
+  assert.equal(game.score[team],45-1/hz)
   advance(game,1)
-  assert.equal(game.score[team],40)
-  assert.equal(game.time,43)
+  assert.equal(game.score[team],45)
+  assert.equal(game.time,48)
   verifyStopped(game)
 }
-console.log('PASS: map, 3v3, single point, instant/contested/empty time, 40 s for both teams, 180 s cutoff')
-assert.equal(guns.length,6)
-assert.deepEqual(new Set(guns.map(gun=>gun.label)),new Set(['突击步枪','狙击枪','射手步枪','冲锋枪','霰弹枪','轻机枪']))
+console.log('PASS: map, 5v5, single point, instant/contested/empty time, 45 s for both teams, 180 s cutoff')
+assert.equal(guns.length,7)
+assert.deepEqual(new Set(guns.map(gun=>gun.label)),new Set(['突击步枪','狙击枪','射手步枪','冲锋枪','霰弹枪','轻机枪','火箭筒']))
 for(const [index,weapon] of guns.entries()){
   const game=setup(index)
   assert.notEqual(typeof game.switchGun,'function')
@@ -131,9 +132,10 @@ for(const [index,weapon] of guns.entries()){
   advance(game,Math.ceil((weapon.reload+1)*hz))
   assert.equal(a.mag,weapon.cap)
   assert.equal(a.weapon,index)
-  a.dead=2/hz
+  a.frag=a.smoke=0;a.dead=2/hz
   advance(game,3)
   assert.equal(a.dead,0)
+  assert.equal(a.frag,1);assert.equal(a.smoke,1)
   assert.equal(a.weapon,index)
   assert.equal(a.mag,weapon.cap)
 }
@@ -151,9 +153,9 @@ for(let level=0;level<3;level++){
     }
   }
   verifyStopped(game)
-  assert(game.time<=180 && game.time>=40)
-  assert(Math.max(...game.score)<=40)
-  assert(game.time===180||Math.max(...game.score)===40)
+  assert(game.time<=180 && game.time>=45)
+  assert(Math.max(...game.score)<=45)
+  assert(game.time===180||Math.max(...game.score)===45)
   assert(game.score[0]+game.score[1]>0)
   assert(game.score[0]+game.score[1]<=game.time)
   console.log('PASS: simulated round',level+1,'elapsed',game.time.toFixed(2),'s, score',game.score.map(v=>v.toFixed(2)).join(' / '))
@@ -186,7 +188,7 @@ console.log('PASS all four staircases, roofs, return route, windows and floor co
  assert(p.skid>.65)
  for(let i=0;i<40;i++)g.human(p,idle,1/60)
  assert(p.eye<.8 && z-p.z>4.9&&z-p.z<5.6)
- for(let i=0;i<40;i++)g.human(p,idle,1/60)
+ for(let i=0;i<40;i++)g.human(p,{...idle,low:true},1/60)
  assert(p.eye>1.55&&!p.skid)
  console.log('PASS sprint + tap, travel and recovery', (z-p.z).toFixed(2))
 }
@@ -227,3 +229,83 @@ for(const side of [-1,1])for(const end of [-1,1]){
  assert(Math.abs(trace(side*28,1.6,0,side,0,0,10)-4)<1e-7)
 }
 console.log('PASS both side roads, four factory passages, side entrances and boundary collision')
+
+{
+ const g=setup(),p=g.me
+ advance(g,20,{...idle,fast:true,z:1})
+ const press={...idle,z:1,fast:true,low:true}
+ advance(g,1,press);assert(p.skid>0)
+ advance(g,46,press);assert(!p.skid&&p.eye>1.55)
+ advance(g,22,{...idle,prone:true});assert(p.prone&&p.eye<.51)
+ advance(g,22);assert(!p.prone&&p.eye>1.55)
+}
+for(const sx of [-1,1])for(const sz of [-1,1])for(const dt of [1/60,1/90]){
+ const g=setup(),p=g.me
+ Object.assign(p,{x:4.23*sx,y:8.62,z:9.05*sz,yaw:-sx*Math.PI/2})
+ let climbed=false
+ for(let j=0;j*dt<1.2;j++){
+  g.human(p,{...idle,z:1,fast:true,jump:!j},dt)
+  if(p.hang)climbed=true
+ }
+ assert(climbed&&p.x*sx<-3&&Math.abs(p.y-8.62)<.01&&!p.hang)
+}
+{
+ const g=setup(),p=g.me
+ Object.assign(p,{x:4.23,y:8.62,z:9.05,yaw:-Math.PI/2})
+ advance(g,hz,{...idle,z:1,fast:true})
+ assert(p.y<6&&!p.hang,'walking off the edge should not trigger a climb')
+}
+console.log('PASS slide latch, prone/stand, four crossings at two update rates, fall without leap')
+{
+ const g=setup(6),p=g.me,t=g.actors[5],friend=g.actors[2]
+ Object.assign(t,{x:0,z:22,pass:0});Object.assign(friend,{x:.17,z:22,pass:0})
+ advance(g,32)
+ advance(g,1,{...idle,tap:true})
+ assert(p.mag===0&&g.items.length===1)
+ advance(g,32)
+ assert(t.dead&&friend.hp===100&&p.mag===0&&p.reload>0)
+ advance(g,3*hz)
+ assert.equal(p.mag,1)
+ const events=[]
+ g.event=(k,d)=>{if(k==='kill')events.push(d.revenge)}
+ g.damage(t,p,120,false);advance(g,3*hz+1)
+ assert.equal(p.nemesis,t.id)
+ g.damage(p,t,120,false);advance(g,3*hz+1)
+ g.damage(p,t,120,false)
+ assert.deepEqual(events,[true,true,false])
+}
+{
+ const g=setup(),p=g.me,t=g.actors[5]
+ Object.assign(t,{x:0,z:21,pass:0})
+ const events=[]
+ g.event=(k,d)=>{if(k==='puff')events.push(d.kind)}
+ advance(g,hz*2,{...idle,item:2})
+ assert.equal(p.smoke,0);assert.equal(p.frag,1);assert.equal(g.clouds.length,1)
+ assert(api.exports.canSee(p,t)&&!api.exports.canSee(p,t,g.clouds))
+ assert.deepEqual(events,['smoke'])
+ advance(g,hz*9);assert.equal(g.clouds.length,0)
+ Object.assign(t,{x:0,z:19.7,pass:0})
+ advance(g,2*hz,{...idle,item:1})
+ assert.equal(p.frag,0);assert.deepEqual(events,['smoke','frag'])
+ assert(t.hp<100)
+ g.spawn(p);assert.equal(p.smoke+p.frag,2)
+}
+console.log('PASS single-shot comet, area effects, friendly immunity, smoke visibility, item limits, revenge once')
+{
+ const g=setup(0,true),seen=new Set(),roles=new Set()
+ let highShots=0
+ g.event=(k,d)=>{if(k==='shot'&&d.a.y>=4.2)highShots++}
+ for(let i=0;i<hz*29;i++){
+  advance(g,1)
+  for(const a of g.actors.slice(1)){
+   roles.add(a.role)
+   if(a.y>8.5)seen.add('roof')
+   if(a.y>=4.2&&a.y<4.3&&Math.abs(a.z)<9)seen.add('window')
+   if(a.prone)seen.add('prone')
+   if(a.eye>.87&&a.eye<1.05&&!a.prone)seen.add('crouch')
+  }
+ }
+ assert.equal(seen.size,4);assert(highShots>0)
+ assert(roles.has('left')&&roles.has('right')&&roles.has('hold'))
+ console.log('PASS squad paths, both upper floors, low stances, upper floor actions',highShots)
+}

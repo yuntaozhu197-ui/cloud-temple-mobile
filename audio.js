@@ -33,7 +33,7 @@ export class Sound{
  if(!this.ctx||!this.music)return
  const c=this.ctx
  this.music.gain.setTargetAtTime(active?this.musicLevel:0,c.currentTime,.055)
- if(!active)return
+ if(!active){this.speaker?.stop();this.speaker=null;return}
  this.next=c.currentTime+.06
  const schedule=()=>{
  if(this.next<c.currentTime-.15)this.next=c.currentTime
@@ -67,9 +67,11 @@ export class Sound{
  this.sound(157,.54,.46,0,42);this.sound(900,.45,.36,0,8300,true)
  scale.forEach((n,i)=>{const f=440*2**((n-69)/12);this.sound(f,.56,.21,.056*i,f*1.02)})
  const voice=c.createBufferSource(),filter=c.createBiquadFilter(),echo=c.createDelay(),g=c.createGain(),wet=c.createGain()
- voice.buffer=clip;voice.playbackRate.value=1.04
+ this.speaker?.stop()
+ this.speaker=voice
+ voice.buffer=clip;voice.playbackRate.value=1
  filter.type='peaking';filter.frequency.value=1700;filter.Q.value=.72;filter.gain.value=3
- g.gain.value=.96;echo.delayTime.value=.135;wet.gain.value=.18
+ g.gain.value=1.08;echo.delayTime.value=.115;wet.gain.value=.105
  voice.connect(filter);filter.connect(g);g.connect(this.out);g.connect(echo);echo.connect(wet);wet.connect(this.out)
  voice.start(t+.18)
  }
@@ -94,8 +96,17 @@ export class Sound{
  const s=this.sound.bind(this)
  if(type==='slide'&&d===p){s(2400,.56,.36,0,130,true);s(122,.46,.18,0,37)}
  else if(type==='medal'){this.announce(d)}
+ else if(type==='revenge'){s(326,.24,.24,0,900);s(1370,.41,.19,.09,2130);if(!d)this.announce(1)}
+ else if(type==='climb'&&d===p){s(520,.29,.36,0,80,true);s(140,.21,.18,.19,56)}
+ else if(type==='toss'&&d.a===p){s(1720,.31,.24,0,210,true)}
+ else if(type==='puff'){
+  const v=.7/(1+hypot(d.x-p.x,d.z-p.z)*.07)
+  if(d.kind==='smoke')s(2600,.9,v,0,400,true)
+  else{s(145,.6,v,0,29);s(3600,.74,1.4*v,0,70,true);s(84,.48,v,.09,35)}
+ }
  else if(type==='shot'){
  let a=d.a,dx=a.x-p.x,dz=a.z-p.z,r=hypot(dx,dz),pan=r?(dx*Math.cos(p.yaw)+dz*Math.sin(p.yaw))/r:0,v=a===p?1:.29/(1+r*.068),q=a.weapon
+ if(q===6){s(383,.42,.6*v,0,55,false,pan);s(880,.44,.5*v,0,5400,true,pan);return}
  s(q?162:121,.21,.48*v,0,42,false,pan)
  s(q?8700:6300,q?.145:.195,1.15*v,0,710,true,pan)
  s(1350,.37,.65*v,.015,110,true,pan)

@@ -50,3 +50,27 @@
 #overlay[data-dialog=room] h2{margin:3px 0}
 #overlay[data-dialog=room] #buttons{margin-top:6px}
 }
+
+#overlay[data-dialog=room] .modal{width:min(95vw,640px);padding:20px 28px}
+#overlay[data-dialog=room] h2{margin:6px 0 12px}
+#overlay[data-dialog=room] .mate{height:25px}
+#overlay[data-dialog=room] #buttons{margin-top:14px}
+#overlay[data-dialog=room] .squad>b{color:#82d9ff}
+#overlay[data-dialog=room] .squad+.squad>b{color:#ff9690}
+@media(max-height:690px) and (orientation:landscape){
+ #overlay[data-dialog=room] .modal{width:min(96vw,790px);padding:10px 20px}
+ #overlay[data-dialog=room] #body{display:grid;grid-template-columns:1.16fr 1fr;gap:6px 12px}
+ #overlay[data-dialog=room] .small,#overlay[data-dialog=room] .roomTip{display:none}
+ #overlay[data-dialog=room] .share{grid-column:2;grid-row:1}
+ #overlay[data-dialog=room] .loadout{grid-column:2;grid-row:2}
+ #overlay[data-dialog=room] .mate{height:clamp(17px,5.4dvh,26px);line-height:1.1}
+ #overlay[data-dialog=room] .mate .faceTile{width:clamp(14px,4.6dvh,20px)}
+ #overlay[data-dialog=room] h2{margin:0 0 6px}
+ #overlay[data-dialog=room] #buttons{margin-top:7px}
+ #overlay[data-dialog=room] .squad{padding:2px 6px 5px}
+}
+@media(max-height:345px) and (orientation:landscape){
+ #overlay[data-dialog=room] .mate{height:16px;font-size:11px}
+ #overlay[data-dialog=room] .teams{gap:4px}
+ #overlay[data-dialog=room] .squad{padding:0 4px 3px}
+}

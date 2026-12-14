@@ -9,22 +9,45 @@ import {Sound} from './audio.js'
 import {view,display,watchDisplay,localDelta,reverseTurn} from './viewport.js'
 const $=id=>document.getElementById(id),menu=$('menu'),world=$('world'),hud=$('hud'),overlay=$('overlay'),touch=$('touch'),audio=new Sound(),ui=new HUD(hud)
 let mobile=matchMedia('(pointer:coarse)').matches||/Android|iPhone|iPod|iPad|Mobile/i.test(navigator.userAgent)||(navigator.maxTouchPoints>0&&innerWidth<innerHeight),field,match,mode='menu',dialog='',isLocked=false,tab=false,loading=false,stamp,raf,first=true
-let net=null,lowToggle=false,fireIDs=new Set(),rightFire=null
+let net=null,lowToggle=false,prone=false,fireIDs=new Set(),rightFire=null
 let cfg={skin:0,nick:0,gun:0,sens:100,volume:58,music:24,muted:false,quality:mobile?0:1,level:1}
 try{Object.assign(cfg,JSON.parse(localStorage.getItem('ashport-fps-2')||'{}'))}catch{}
 cfg.skin=skinId(cfg.skin)
 const locker=wardrobe(cfg,save)
 const keys=new Set()
 let c={},jx=0,jz=0,joyID=null,lookID=null,oldX=0,oldY=0,down=false,lastStep=-1,noteID,evtTime=0
+function stance(down=false,flat=false){
+  lowToggle=down;prone=flat
+  $('proneT').setAttribute('aria-pressed',String(prone))
+  $('lowT').setAttribute('aria-pressed',String(lowToggle))
+}
+function toggleFlat(){
+ if(!match?.me||match.me.skid||match.me.dead||match.me.hang)return
+ stance(false,!prone)
+}
+function useKit(k){
+ if(match?.me&&!match.me.dead&&!match.me.skid&&!match.me.hang&&match.me[k]&&!match.me.throwCD)c.item=k==='frag'?1:2
+}
+function syncKit(){
+ if(!mobile||!match)return
+ const p=match.me
+ touch.classList.toggle('replaying',!!p.dead)
+ for(const k of ['frag','smoke']){
+  const b=$(k+'T'),n=p[k]
+  if(b.lastElementChild.textContent!==String(n))b.lastElementChild.textContent=n
+  b.disabled=!n||p.throwCD>0
+ }
+}
 function reset(){
+ stance()
  fireIDs.clear();rightFire=null;lowToggle=false;$('lowT').setAttribute('aria-pressed','false');$('aimT').setAttribute('aria-pressed','false');keys.clear();tab=false;down=false;jx=jz=0;joyID=lookID=null;$('stick').style.transform=''
- c={fire:false,x:0,z:0,low:false,fast:false,aim:false,jump:false}
+ c={fire:false,x:0,z:0,low:false,fast:false,aim:false,jump:false,prone:false,item:0}
 }
 reset()
 function save(){
  locker.sync()
  try{localStorage.setItem('ashport-fps-2',JSON.stringify(cfg))}catch{}
- for(let k=0;k<6;k++)$('w'+k).setAttribute('aria-pressed',String(k===cfg.gun))
+ for(let k=0;k<guns.length;k++)$('w'+k).setAttribute('aria-pressed',String(k===cfg.gun))
  $('sound').querySelector('use').setAttribute('href',cfg.muted?'#mute':'#snd')
  $('sound').title=cfg.muted?'开启声音':'静音';$('sound').setAttribute('aria-label',$('sound').title)
  audio.volume(cfg.muted?0:cfg.volume/100,cfg.music/100)
@@ -53,8 +76,17 @@ watchDisplay(()=>{
 function event(type,d){
  if(type==='kill'&&d.a===match.me){
   const n=d.count??d.a.kills
-  if(n===3||n===5||n===10)event('medal',n)
+  const medal=n===3||n===5||n===10
+  if(medal)event('medal',n)
+  if(d.revenge)event('revenge',medal)
  }
+ if(type==='kill'&&d.t===match.me){
+  field.replay.begin(match,d.a.id)
+  stance();c.aim=c.fire=false;fireIDs.clear();$('aimT').setAttribute('aria-pressed','false')
+ }
+ if(type==='slide'&&d===match.me){stance();c.low=false}
+ if(type==='puff')field.arcade.burst(d)
+ if(type==='toss'&&d.a===match.me)field.toss=.42
  if(type==='damage'){
  if(d.t===match.me)event('hurt',d.a)
  if(d.a===match.me)event('hit',d)
@@ -64,7 +96,7 @@ function event(type,d){
  ui.event(match,type,d)
  audio.play(type,d,match.me)
  if(type==='shot')field.shot(d)
- if(type==='spawn'){lowToggle=false;c.duckTap=false;$('lowT').setAttribute('aria-pressed','false');c.aim=false;c.fire=false;fireIDs.clear();$('aimT').setAttribute('aria-pressed','false')}
+ if(type==='spawn'){field.replay.reset();stance();c.item=0;lowToggle=false;c.duckTap=false;$('lowT').setAttribute('aria-pressed','false');c.aim=false;c.fire=false;fireIDs.clear();$('aimT').setAttribute('aria-pressed','false')}
  if(type==='gameover'){finish()}
 }
 function stop(){
@@ -112,11 +144,11 @@ function settings(){
  $('level').onchange=()=>{cfg.level=$('level').selectedIndex;if(match)match.level=cfg.level;save()}
 }
 function help(){
- modal('help','操作说明',mobile?'<p>横屏游玩，左下摇杆移动，向前推到底冲刺。滑动右侧空白区域转动视角。</p><p>左右两侧都能按住开火，右侧开火键还可拖动瞄准。点准星开镜，蹲姿键切换蹲站。冲刺时点蹲姿键滑铲。</p><p>青色路标通往仓库长廊，橙色通往集装箱道。沿黄梯可上二楼或登顶。开局后武器锁定，联机菜单不会暂停比赛。</p>':
- [['前进 / 左右 / 后退','W　/　A D　/　X 或 ↓'],['下蹲 / 冲刺','按住 S　/　按住 Shift'],['射击','按住鼠标左键'],['开镜 / 关镜','单击右键开镜，再点一次关闭'],['换弹 / 跳跃','R　/　空格'],['滑铲','冲刺时轻按 S'],['上楼 / 登顶','沿黄色楼梯前进'],['两侧路线','青色长廊 / 橙色箱道'],['查看战绩','按住 Tab'],['游戏菜单 / 释放鼠标','Esc 或 P']].map(a=>'<div class="row">'+a[0]+'<b>'+a[1]+'</b></div>').join(''),[['知道了',closeDialog]])
+ modal('help','操作说明',mobile?'<p>横屏游玩，左下摇杆移动，向前推到底冲刺。滑动右侧空白区域转动视角。</p><p>左右两侧都能按住开火，右侧开火键还可拖动瞄准。点准星开镜，蹲姿键切换蹲站。右下角趴下键再按一次起身。左下方两格道具各可用一次。冲刺时点蹲姿键滑铲，结束自动起身。跳向屋顶黄色平台，差一步时保持前推即可攀上。</p><p>青色路标通往仓库长廊，橙色通往集装箱道。沿黄梯可上二楼或登顶。开局后武器锁定，联机菜单不会暂停比赛。</p>':
+ [['前进 / 左右 / 后退','W　/　A D　/　X 或 ↓'],['下蹲 / 冲刺','按住 S　/　按住 Shift'],['趴下 / 起身','Z 切换'],['手榴弹 / 烟雾弹','G　/　H'],['攀爬','跳向黄色平台并保持移动'],['射击','按住鼠标左键'],['开镜 / 关镜','单击右键开镜，再点一次关闭'],['换弹 / 跳跃','R　/　空格'],['滑铲','冲刺时轻按 S，结束自动站起'],['上楼 / 登顶','沿黄色楼梯前进'],['两侧路线','青色长廊 / 橙色箱道'],['查看战绩','按住 Tab'],['游戏菜单 / 释放鼠标','Esc 或 P']].map(a=>'<div class="row">'+a[0]+'<b>'+a[1]+'</b></div>').join(''),[['知道了',closeDialog]])
 }
 function rules(){
- modal('rules','对局规则','<p>巡港队与赤巾团各 3 人，争夺中转广场。首发武器整局锁定，复活后仍使用同一把。</p><p>只有一队在圈内时，该队立即累计占领时间。多人同时驻守不会加速。圈内无人或双方都在时，两队都停表，已累积的时间保留。</p><p>先累计 <b>40 秒</b>的队伍获胜。到 <b>3 分钟</b>时占领更久的一队获胜，时长完全相同则双方均未获胜。</p><p>阵亡后 3 秒复活，脱离伤害后会自动恢复生命。蓝色标记始终表示己方。</p>',[['知道了',closeDialog]])
+ modal('rules','对局规则','<p>蓝队与红队各 5 人，争夺中转广场。首发武器整局锁定，复活后仍使用同一把。</p><p>只有一队在圈内时，该队立即累计占领时间。多人同时驻守不会加速。圈内无人或双方都在时，两队都停表，已累积的时间保留。</p><p>先累计 <b>45 秒</b>的队伍获胜。到 <b>3 分钟</b>时占领更久的一队获胜，时长完全相同则双方均未获胜。</p><p>阵亡后 3 秒复活，脱离伤害后会自动恢复生命。左侧蓝队，右侧红队。每次出生获得手榴弹和烟雾弹各一枚，复活时补满。</p>',[['知道了',closeDialog]])
 }
 function pauseBox(){
  modal('pause',net?'对局进行中':'战斗暂停','<p>剩余 '+fmt(Math.ceil(match.left))+'　·　'+match.me.name+'</p><p>'+(net?'联机时打开此菜单不会暂停对局。':mobile?'双侧均可开火，点按右下角蹲姿键切换姿态。':'按住 S 下蹲，X 后退，Tab 查看战绩。')+'</p>',[['继续战斗',resume],['设置',settings],['退出对局',back]])
@@ -179,7 +211,7 @@ function beginField(o){
  if(!field)field=new Field(world,event)
  match=field.match
  for(let v of field.fx){field.scene.remove(v.mesh);v.mesh.userData.pool?.push(v.mesh)}
- field.fx.length=0;field.sway=0;field.active=-1
+ field.fx.length=0;field.sway=0;field.active=-1;field.replay.reset();field.arcade.clear();field.toss=0
  if(o)net.prepare(o,match)
  else match.start(cfg.gun,cfg.level,cfg.nick,null,cfg.skin)
  field.dress()
@@ -206,6 +238,7 @@ function tick(now){
  c.x=Number(keys.has('KeyD'))-Number(keys.has('KeyA'))+jx
  c.z=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyX')||keys.has('ArrowDown'))+jz
  c.fast=keys.has('ShiftLeft')||keys.has('ShiftRight')||jz>.9
+ c.prone=prone
  c.low=lowToggle||keys.has('KeyS')||keys.has('KeyC')||keys.has('ControlLeft')
  if(keys.has('ArrowLeft'))match.me.yaw-=dt*2
  if(keys.has('ArrowRight'))match.me.yaw+=dt*2
@@ -214,7 +247,8 @@ function tick(now){
  const sub=Math.ceil(dt*70)
  for(let i=0;i<sub;i++)match.update(dt/sub,c)
  }
- c.jump=c.tap=c.load=c.duckTap=false
+ c.item=0;c.jump=c.tap=c.load=c.duckTap=false
+ syncKit()
  const p=match.me
  let step=Math.floor(p.step/PI)
  if(p.gait>.29&&step!==lastStep&&p.vy===0&&!p.dead&&!p.skid)audio.foot()
@@ -249,9 +283,12 @@ addEventListener('keydown',e=>{
  switch(e.code){
  case 'Escape':case 'KeyP':pause();break
  case 'Tab':tab=true;break
- case 'KeyS':case 'KeyC':case 'ControlLeft':c.duckTap=true;break
+ case 'KeyS':case 'KeyC':case 'ControlLeft':stance();c.duckTap=true;break
+ case 'KeyZ':toggleFlat();break
+ case 'KeyG':useKit('frag');break
+ case 'KeyH':useKit('smoke');break
  case 'KeyR':c.load=true;break
- case 'Space':c.jump=true;break
+ case 'Space':stance();c.jump=true;break
  }
 })
 addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='Tab')tab=false})
@@ -291,9 +328,11 @@ function touchStart(e){
  if(el.id==='fireT'){rightFire=e.pointerId;oldX=e.clientX;oldY=e.clientY;lookID=rightFire}
  break
  case 'aim':toggleAim();break
- case 'low':lowToggle=!lowToggle;c.duckTap=lowToggle;$('lowT').setAttribute('aria-pressed',String(lowToggle));break
+ case 'low':if(!match.me.skid){stance(!lowToggle,false);c.duckTap=lowToggle}break
+ case 'prone':toggleFlat();break
+ case 'frag':case 'smoke':useKit(el.dataset.act);break
  case 'load':c.load=true;break
- case 'jump':c.jump=true;break
+ case 'jump':stance();c.jump=true;break
  case 'pause':pause();break
  default:if(el.id==='pad'){joyID=e.pointerId;pad(e)}else{lookID=e.pointerId;oldX=e.clientX;oldY=e.clientY}
  }
@@ -309,7 +348,7 @@ function lift(e){
  if(fireIDs.delete(e.pointerId))c.fire=fireIDs.size>0
 }
 addEventListener('pointerup',lift);addEventListener('pointercancel',lift);addEventListener('lostpointercapture',lift)
-for(let i=0;i<6;i++)$('w'+i).onclick=()=>{cfg.gun=i;save()}
+for(let i=0;i<guns.length;i++)$('w'+i).onclick=()=>{cfg.gun=i;save()}
 $('help').onclick=help;$('rules').onclick=rules;$('settings').onclick=settings
 $('close').onclick=closeDialog;$('start').onclick=start
 $('sound').onclick=()=>{cfg.muted=!cfg.muted;if(!cfg.volume)cfg.volume=58;save();audio.tap()}

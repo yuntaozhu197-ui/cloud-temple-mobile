@@ -2,6 +2,7 @@ import {V,PI,clamp,min,max,abs,hypot,cos,sin} from './art.js'
 import {colors} from './scene.js'
 import {walls,zonesize,stairs,halfWidth,halfDepth,sideLanes} from './map.js'
 import {guns} from './weapons.js'
+import {TEAM,sides} from './rules.js'
 import {canSee,GOAL} from './match.js'
 export const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')
 const percent=s=>(Math.round(clamp(s/GOAL)*1000+1e-7)/10).toFixed(1)+'%'
@@ -28,7 +29,7 @@ export class HUD{
  this.clear()
  }
  clear(){
- this.medal=null;this.feed=[];this.damage=[];this.kill=null;this.hit=null;this.killer=null;this.map=null
+ this.revenge=null;this.medal=null;this.feed=[];this.damage=[];this.kill=null;this.hit=null;this.killer=null;this.map=null
  }
  resize(width=innerWidth,height=innerHeight,turn=0){
  this.dpr=min(1.65,devicePixelRatio)
@@ -48,7 +49,8 @@ export class HUD{
  let t=g.time
  if(type==='medal')this.medal={n:d,time:t}
  if(type==='kill'){
- this.feed.unshift({...d,time:t,w:guns[d.a.weapon]?.name||'›'})
+ if(d.revenge&&d.a===g.me)this.revenge={time:t,name:d.t.name}
+ this.feed.unshift({...d,time:t,w:d.cause===1?'手榴弹':d.cause===2||d.a.weapon===6?'彗星':guns[d.a.weapon]?.name||'›'})
  if(d.a.id===g.me.id)this.kill={...d,time:t}
  if(d.t.id===g.me.id)this.killer=d.a
  }
@@ -81,8 +83,12 @@ export class HUD{
  },box=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h)},line=(x,y,u,v,col,w=2)=>{c.strokeStyle=col;c.lineWidth=w;c.beginPath();c.moveTo(x,y);c.lineTo(u,v);c.stroke()}
  const project=(x,y,z)=>{let f=V(x,y,z).project(field.camera);return {x:X*(1+f.x),y:Y*(1-f.y),behind:f.z>1||f.z<0}}
  let vignette=c.createRadialGradient(X,Y,H*.18,X,Y,max(X*.98,Y*1.4));vignette.addColorStop(0,'#00000000');vignette.addColorStop(.58,'#05101b07');vignette.addColorStop(1,'#05101b87');box(0,0,W,H,vignette)
+ if(field.arcade.fog>0){
+  c.globalAlpha=field.arcade.fog*.985;box(0,0,W,H,'#98aaba');c.globalAlpha=1
+ }
+ const replay=field.playback,ally=colors[p.faction]
  this.damage=this.damage.filter(k=>t-k.time<.72)
- if(this.damage.length||p.hp<32){
+ if(!p.dead&&(this.damage.length||p.hp<32)){
  let d=c.createRadialGradient(X,Y,H*.26,X,Y,H*.83)
  d.addColorStop(0,'#87000000');d.addColorStop(1,'#b0130bec')
  c.globalAlpha=this.damage.length?.71:.4+.13*cos(t*5);box(0,0,W,H,d);c.globalAlpha=1
@@ -91,8 +97,8 @@ export class HUD{
  c.globalAlpha=clamp(1-(t-k.time)/.72)
  path(c,'#ff3930',-46,-95,0,-119,46,-95,0,-105);c.restore()
  }}
- const z=g.point,D=hypot(z.x-p.x,z.z-p.z),active=D<=zonesize&&!p.dead&&p.y<4,cc=colors[g.owner]||gold
- const los=g.actors.map(a=>a.id&&!a.dead&&(a.team===0||canSee(p,a)))
+ const z=g.point,D=hypot(z.x-p.x,z.z-p.z),active=D<=zonesize&&!p.dead&&p.y<4,cc=g.owner<0?gold:colors[g.owner^p.faction]
+ const los=g.actors.map(a=>!replay&&a.id&&!a.dead&&(a.team===0||canSee(p,a,g.clouds)))
  let marker
  if(!active&&!p.dead){
  let pos=project(z.x,4.9,z.z),ang=Math.atan2(z.x-p.x,p.z-z.z)-p.yaw
@@ -109,14 +115,14 @@ export class HUD{
  let labels=[]
  for(let a of g.actors){
  if(!los[a.id])continue
- let q=project(a.x,(a.y||0)+(a.eye||1.59)+.58,a.z)
+ let q=project(a.x,(a.y||0)+(a.eye||1.59)+.63,a.z)
  if(q.behind||q.x<0||q.x>W||q.y<85||q.y>H)continue
- let x=q.x,y=q.y,k=colors[a.team]
+ let x=q.x,y=q.y,k=colors[a.faction]
  if(!a.team){
  if(!field.meshes[a.id].group.visible||field.meshes[a.id].uniform.opacity<.55||hypot(x-X,y-Y)<58||marker&&abs(x-marker.x)<72&&abs(y-marker.y)<74)continue
- path(c,blue,x-6,y-6,x,y-2,x+6,y-6,x+6,y-2,x,y+3,x-6,y-2)
+ path(c,ally,x-6,y-6,x,y-2,x+6,y-6,x+6,y-2,x,y+3,x-6,y-2)
  if(hypot(x-X,y-Y)>96&&g.aim<.55&&x>65&&x<W-65&&!labels.some(q=>abs(q.x-x)<130&&abs(q.y-y)<25)){
- text(a.name,x,y-18,touch?17:14,'#a1e7ff')
+ text(a.name,x,y-18,touch?17:14,p.faction?'#ffd0c4':'#a1e7ff')
  labels.push(q)
  }
  }else{
@@ -137,7 +143,7 @@ export class HUD{
  c.save();c.translate(X,top);c.scale(scoreScale,scoreScale)
  path(c,'#0b1722e0',-231,0,231,0,211,51,-211,51)
  for(let i of [0,1]){
- let side=i?1:-1,frac=clamp(g.score[i]/GOAL)
+ let side=i?1:-1,idx=i^p.faction,frac=clamp(g.score[idx]/GOAL)
  c.save()
  if(i)c.scale(-1,1)
  let grad=c.createLinearGradient(-230,0,-46,0)
@@ -153,22 +159,39 @@ export class HUD{
  for(let j=1;j<4;j++)box(-50-j*157/4,38,1.4,9,'#e0f0ff80')
  c.restore()
  let mid=side*130
- const faction=(i+p.faction)%2
- text(faction?'匪方':'警方',mid-51,20,touch?19:17)
- text(percent(g.score[i]),mid+22,21,27,white,'center',num)
+ text(sides[i],mid-51,20,touch?19:17)
+ if(i===p.faction)path(c,gold,mid-84,15,mid-77,20,mid-84,25)
+ text(percent(g.score[idx]),mid+22,21,27,white,'center',num)
  }
  text(fmt(Math.ceil(g.left)),0,27,28,g.left<=20?'#ff8765':white,'center',num)
- const info=g.contested?'争夺中 · 暂停计时':g.owner===0?'我方占领':g.owner===1?'敌方占领':'无人占领'
- const infoColor=g.contested?gold:g.owner<0?'#e9f1f5':g.owner?'#ff8d83':'#71deff'
+ const info=g.contested?'争夺中 · 暂停计时':g.owner<0?'无人占领':sides[g.owner^p.faction]+'占领'
+ const infoColor=g.contested?gold:g.owner<0?'#e9f1f5':(g.owner^p.faction)?'#ff8d83':'#71deff'
  path(c,'#06131edb',-126,51,126,51,112,82,-112,82)
- text(g.inZone[0],-91,68,21,blue,'center',num)
+ text(g.inZone[p.faction],-91,68,21,blue,'center',num)
  text(info,0,67,touch?18:16,infoColor)
- text(g.inZone[1],91,68,21,'#ff7767','center',num)
+ text(g.inZone[1-p.faction],91,68,21,'#ff7767','center',num)
  c.restore()
- // Three compact squad rows, with the local player on top.
- for(let i=0;i<3;i++){
+ if(replay){
+  const a=replay.progress
+  box(0,H-111,W,111,'#030b16af')
+  const center=H-71
+  shape(c,X-160,center,6,'#ff605e')
+  text('淘汰回放  /  '+replay.name+' 的视角',X+9,center,21)
+  box(X-173,center+20,346,4,'#cdeaff50')
+  box(X-173,center+20,346*a,4,gold)
+  text(Math.ceil(p.dead)+' 秒后复活',X,H-21,17,gold)
+  text(sides[replay.me.faction]+'  ·  '+guns[replay.me.weapon].label,X,top+111,17,colors[replay.me.faction])
+  const ink=a>.95?red:white
+  for(let i=0;i<4;i++){
+   const u=cos(i*PI/2),v=sin(i*PI/2);line(X+u*6,Y+v*6,X+u*14,Y+v*14,ink,2)
+  }
+  shape(c,X,Y,1.7,ink)
+  if(a>.96){text('淘汰  '+p.name,X,Y+73,18,gold)}
+  return
+ }
+ for(let i=0;i<TEAM;i++){
  let a=g.actors[i];if(!a)continue
- let x=rosterX,y=rosterY+i*36,ink=i?'#55ccff':gold
+ let x=rosterX,y=rosterY+i*32,ink=i?ally:gold
  box(x,y,193,31,'#09151ea1')
  box(x,y,27,27,ink)
  if(this.atlas?.naturalWidth){
@@ -191,7 +214,7 @@ export class HUD{
  shape(c,z.x*m,z.z*m,zonesize*m,cc+'44');shape(c,z.x*m,z.z*m,zonesize*m,cc,true)
  for(let a of g.actors){
  if(!a.id||a.dead||a.team&&!los[a.id])continue
- shape(c,a.x*m,a.z*m,5.4,'#08121c');shape(c,a.x*m,a.z*m,4.45,colors[a.team])
+ shape(c,a.x*m,a.z*m,5.4,'#08121c');shape(c,a.x*m,a.z*m,4.45,colors[a.faction])
  }
  c.restore()
  path(c,'#fff2',0,0,-39,-52,39,-52)
@@ -202,32 +225,32 @@ export class HUD{
  text(ping,W-radarRight-radarSize/2,radarY+radarSize+15,touch?18:14,g.ping>150?gold:'#9dffd8','center',num)
  }
  if(!p.dead&&g.aim<.6){
- let hint=p.skid?'滑铲':p.y>=8.6?'屋顶':p.y>=4.2?'二楼':t<5?(p.faction?'赤巾团 · 匪方':'巡港队 · 警方'):''
- if(!p.skid&&abs(p.x)>25.8&&p.y<3)hint=sideLanes[p.x>0?1:0].name
- if(!p.skid&&stairs.some(s=>Math.abs(p.x-s.x)<3&&Math.abs(p.z-s.start)<3.5&&Math.abs(p.y-s.lo)<1.25))hint=p.y>3?'沿黄梯登顶':'沿黄梯上楼'
+ let hint=p.hang?'攀爬中':p.skid?'滑铲':p.prone?'趴下':p.y>=8.6?(abs(p.x)<6.8&&abs(abs(p.z)-9)<1.95?'冲刺跳跃 · 自动攀爬':'屋顶'):p.y>=4.2?'二楼':t<5?sides[p.faction]:''
+ if(!p.skid&&!p.prone&&!p.hang&&abs(p.x)>25.8&&p.y<3)hint=sideLanes[p.x>0?1:0].name
+ if(!p.skid&&!p.prone&&!p.hang&&stairs.some(s=>Math.abs(p.x-s.x)<3&&Math.abs(p.z-s.start)<3.5&&Math.abs(p.y-s.lo)<1.25))hint=p.y>3?'沿黄梯登顶':'沿黄梯上楼'
  if(hint){
   let w=hint.length*19+35
   path(c,'#081520bc',X-w/2,H-132,X+w/2,H-132,X+w/2-9,H-103,X-w/2+9,H-103)
   text(hint,X,H-117,17,gold)
  }
  }
- if(!compressed&&!touch)text(g.online?'ESC  菜单    /    TAB  战绩':'ESC  暂停    /    TAB  战绩',rosterX,rosterY+125,14,'#e7ecf1','left')
+ if(!compressed&&!touch)text(g.online?'ESC  菜单    /    TAB  战绩':'ESC  暂停    /    TAB  战绩',rosterX,rosterY+177,14,'#e7ecf1','left')
  this.feed=this.feed.filter(k=>t-k.time<(touch?2.8:3.8)).slice(0,touch?2:3)
  if(!portrait)for(let i=0;i<this.feed.length;i++){
- let k=this.feed[i],x=rosterX,y=rosterY+(touch?130:160)+i*28
+ let k=this.feed[i],x=rosterX,y=rosterY+(touch?178:207)+i*28
  let a=k.a.name,b=k.t.name,size=touch?16:14
  let w1=a.length*size,w2=b.length*size
  box(x,y-12,81+w1+w2,24,'#06101999')
- text(a,x+6,y,size,colors[k.a.team],'left')
+ text(a,x+6,y,size,colors[k.a.faction],'left')
  text(k.w,x+40+w1,y+1,15,k.head?gold:'#d8dfe2','center',num)
- text(b,x+75+w1,y,size,colors[k.t.team],'left')
+ text(b,x+75+w1,y,size,colors[k.t.faction],'left')
  }
  if(p.dead){
  box(0,0,W,H,'#06101c51')
  text(this.killer?'被 '+this.killer.name+' 淘汰':'已被淘汰',X,Y-29,25)
  text(Math.ceil(p.dead)+' 秒后重新部署',X,Y+18,20,gold)
  }else{
- const w=guns[p.weapon],low=p.mag<=max(1,Math.ceil(w.cap*.19))
+ const w=guns[p.weapon],low=w.cap===1?!p.mag:p.mag<=max(1,Math.ceil(w.cap*.19))
  // aiming and hit confirmation
  if(g.aim<.88&&!p.reload){
  c.save();c.translate(X,Y);let r=6+((p.move||0)*3+(g.kick||0)*9+min(9,w.spread*170))*(1-g.aim)
@@ -243,6 +266,19 @@ export class HUD{
  let k=this.hit;c.save();c.translate(X,Y);c.rotate(PI/4)
  for(let i=0;i<4;i++){c.rotate(PI/2);line(7,0,16,0,k.lethal?red:k.head?gold:white,2.5)}c.restore()
  text(k.dmg,X+32,Y-21-35*(t-k.time),17,k.head?gold:white,'left',num)
+ }
+ if(this.revenge&&t-this.revenge.time<2.05){
+  const age=t-this.revenge.time
+  c.save();c.translate(X,Y+147);c.globalAlpha=clamp((2.05-age)*3)
+  const scale=1+.43*Math.exp(-age*7)*cos(age*18)
+  c.scale(scale,scale)
+  for(const sign of [-1,1]){
+   c.save();c.scale(sign,1)
+   for(let i=0;i<3;i++)path(c,i===1?'#ff8355':gold,54+i*22,0,78+i*22,-16,66+i*22,0,78+i*22,16)
+   c.restore()
+  }
+  path(c,'#a92927',-63,-19,72,-19,62,19,-72,19)
+  text('复 仇',0,0,26,'#fff2cf');c.restore()
  }
  if(this.kill&&t-this.kill.time<1.55){
  let k=this.kill;box(X-151,Y+88,302,30,dark)
@@ -273,15 +309,21 @@ export class HUD{
  box(-94,-16,241*clamp(p.hp/100),11,p.hp<=32?red:'#e6f5ff')
  for(let j=1;j<4;j++)box(-94+j*241/4,-16,1.3,11,'#07142199')
  c.restore()
+ if(!touch)for(const [j,n,label,key] of [[0,p.frag,'手榴弹','G'],[1,p.smoke,'烟雾弹','H']]){
+  const x=X-354+j*97
+  c.globalAlpha=n?1:.54;box(x,y-66,91,56,dark);box(x,y-66,91,2,j?'#99dffc':gold)
+  text(label,x+45,y-48,15);text(key+'   × '+n,x+45,y-25,16,n?gold:white)
+  c.globalAlpha=1
+ }
  if(!touch&&!compressed&&t<9){
  c.globalAlpha=clamp(9-t)
- box(24,H-87,380,60,dark)
- text('W 前进    A / D 横移    X 或 ↓ 后退    S 下蹲',214,H-69,15)
- text('Shift 冲刺 + S 滑铲    单击右键开关镜    R 换弹',214,H-43,15)
+ box(24,H-163,380,60,dark)
+ text('W 前进    A / D 横移    X 或 ↓ 后退    S 下蹲',214,H-145,15)
+ text('Shift 冲刺 + S 滑铲    Z 趴下    右键开关镜    R 换弹',214,H-119,15)
  c.globalAlpha=1
  }}
- if(this.medal&&t-this.medal.time<2.46){
- const {n,time}=this.medal,a=t-time,fade=clamp((2.46-a)*3.8)
+ if(this.medal&&t-this.medal.time<2.82){
+ const {n,time}=this.medal,a=t-time,fade=clamp((2.82-a)*3.8)
  const name=n===3?'势不可挡':n===5?'横扫全场':'烬港传奇'
  const hot=n===3?'#53e5ff':n===5?'#ffba3d':'#ff684b'
  c.save();c.globalAlpha=fade;c.translate(X,top+166)
@@ -313,14 +355,14 @@ export class HUD{
  }
  if(tab){
  c.save();c.translate(X,Y);if(compressed)c.scale(.87,.87)
- box(-303,-196,606,392,'#06121bee')
+ box(-303,-245,606,490,'#06121bee')
  for(let i=0;i<2;i++){
- let y=-163+184*i
+ let y=-214+242*i
  box(-285,y-16,570,34,i?'#a22c3277':'#146d9788')
- text((i?'敌方　':'我方　')+percent(g.score[i]),-263,y,17,colors[i],'left')
+ text(sides[i]+(i===p.faction?' · 我方  ':'  ')+percent(g.score[i^p.faction]),-263,y,17,colors[i],'left')
  ;['淘汰','阵亡','驻点时间'].forEach((str,j)=>text(str,-41+j*133,y,15))
- for(let [j,a] of g.actors.filter(q=>q.team===i).entries()){
- let y1=y+42+j*39
+ for(let [j,a] of g.actors.filter(q=>q.faction===i).entries()){
+ let y1=y+39+j*37
  text(a.name,-263,y1,16,a.id?white:gold,'left')
  ;[a.kills,a.deaths,fmt(a.occupy)].forEach((d,k)=>text(d,-41+k*133,y1,17,white,'center',num))
  }}

@@ -1,3 +1,4 @@
+import {TEAM,sides} from './rules.js'
 import qr from 'qrcode-generator'
 import {tile} from './wardrobe.js'
 import {crew,skinId} from './crew.js'
@@ -56,12 +57,12 @@ export function wireLobby({cfg,locker,save,modal,notice,connect,back,prepare,liv
  }
  function room(o){
  let host=o.me===o.host
- let panels=[0,1].map(team=>'<div class="squad"><b>'+(team?'赤巾团 · 匪':'巡港队 · 警')+'</b>'+o.slots.slice(3*team,3*team+3).map((s,n)=>'<div class="mate '+(!s?'empty':o.me===n+3*team?'you':'')+'">'+(s?tile(s.skin)+'<span>'+names[s.nick]+(o.me===n+3*team?' · 你':'')+'</span>':'等待加入')+'</div>').join('')+'</div>').join('')
+ let panels=[0,1].map(team=>'<div class="squad"><b>'+sides[team]+'</b>'+o.slots.slice(TEAM*team,TEAM*team+TEAM).map((s,n)=>'<div class="mate '+(!s?'empty':o.me===n+TEAM*team?'you':'')+'">'+(s?tile(s.skin)+'<span>'+names[s.nick]+(o.me===n+TEAM*team?' · 你':'')+'</span>':'等待加入')+'</div>').join('')+'</div>').join('')
  let content='<div class="teams">'+panels+'</div>'+weapon()+appearance(o.slots[o.me].skin)+'<div class="share"><div id="qr"></div><div>'+(location.protocol==='https:'?'扫码或分享链接，跨网加入':'同一网络扫码或分享链接')+'<input readonly id="invite" aria-label="邀请链接"><button id="copy">复制链接</button>'+(localLinks.length>1?'<button id="alt">切换网卡</button>':'')+'</div></div><div class="roomTip">'+(host?'开局后角色和武器锁定，空位由电脑补齐。':'等待房主开局，空位由电脑补齐。')+'</div>'
  const acts=[['换队',()=>client.send({k:'side'})],['退出',back]]
  if(host)acts.unshift(['开始对战',()=>{activate();client.send({k:'run'})}])
  modal('room','房间 '+o.code,content,acts)
- document.querySelector('.editLook').onclick=()=>locker.open(+(o.me>=3),skin=>{
+ document.querySelector('.editLook').onclick=()=>locker.open(+(o.me>=TEAM),skin=>{
   client.profile.skin=skin;client.send({k:'skin',skin})
  })
  $('weapon').onchange=()=>{cfg.gun=+$('weapon').value;save();client.send({k:'gun',gun:cfg.gun})}

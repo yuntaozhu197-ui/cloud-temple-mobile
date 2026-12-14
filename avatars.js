@@ -5,6 +5,9 @@ import {crew} from './crew.js'
 const ink=0x161934,milk=0xfff9ef,metal=0x454865,gold=0xffba39,rose=0xff817e
 const oval=new T.SphereGeometry(.5,18,12),globe=new T.SphereGeometry(.5,36,24)
 const soft=new RoundedBoxGeometry(1,1,1,2,.23),loft=new RoundedBoxGeometry(1,1,1,2,.38)
+// Lower tessellation for the ten in-match characters. Keep the display model detailed.
+const fieldShapes=new Map([[oval,new T.SphereGeometry(.5,12,8)],[globe,new T.SphereGeometry(.5,22,15)],
+ [soft,new RoundedBoxGeometry(1,1,1,1,.23)],[loft,new RoundedBoxGeometry(1,1,1,1,.38)]])
 const rim=new T.TorusGeometry(.44,.058,7,30),fine=new T.TorusGeometry(.476,.024,6,30)
 const cone=cyl(10,.05)
 const node=(parent,x=0,y=0,z=0)=>{
@@ -64,7 +67,7 @@ export function avatar(skin,faction,preview=false){
  const stripe=new T.MeshBasicMaterial({vertexColors:true})
  const sewn=new T.MeshBasicMaterial({map:fabric(),vertexColors:true})
  const mats=[uniform,stripe,sewn]
- const piece=(color,x,y,z,w,h,d,rx=0,ry=0,rz=0,geometry=soft,m=uniform)=>batch.add(m,color,x,y,z,w,h,d,rx,ry,rz,geometry)
+ const piece=(color,x,y,z,w,h,d,rx=0,ry=0,rz=0,geometry=soft,m=uniform)=>batch.add(m,color,x,y,z,w,h,d,rx,ry,rz,preview?geometry:fieldShapes.get(geometry)||geometry)
  const ball=(color,x,y,z,w,h,d,rz=0,rx=0,m=uniform)=>piece(color,x,y,z,w,h,d,rx,0,rz,oval,m)
  const pipe=(color,x,y,z,w,h,d,rx=0,rz=0,geo=cyl(24))=>piece(color,x,y,z,w,h,d,rx,0,rz,geo)
  const ring=(color,x,y,z,w,h,d,rx=0,ry=0,rz=0,geo=rim)=>piece(color,x,y,z,w,h,d,rx,ry,rz,geo)

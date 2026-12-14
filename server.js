@@ -7,10 +7,12 @@ import {randomInt,randomBytes} from 'node:crypto'
 import {WebSocketServer} from 'ws'
 import {initCollision} from './map.js'
 import {Match} from './match.js'
-import {spares,skinId,validSkin} from './crew.js'
+import {outfits,skinId,validSkin} from './crew.js'
+import {packWorld} from './items.js'
+import {TEAM,COUNT,entries,preset} from './rules.js'
 import {guns,names} from './weapons.js'
 initCollision()
-const page=readFileSync(join(__dirname,'..','烬港行动3v3.html'))
+const page=readFileSync(join(__dirname,'..','烬港行动5v5.html'))
 const cloud=!!process.env.RENDER
 const br=brotliCompressSync(page,{params:{[constants.BROTLI_PARAM_QUALITY]:4}}),gz=gzipSync(page)
 const port=Number(process.env.ASHPORT_PORT||process.env.PORT||3217)
@@ -23,7 +25,7 @@ const httpd=http.createServer((req,res)=>{
  if(req.url==='/healthz'){res.setHeader('Content-Type','text/plain');return res.end('ok')}
  if(req.url==='/manifest.webmanifest'){
    res.setHeader('Content-Type','application/manifest+json')
-   return res.end(JSON.stringify({name:'烬港行动 · 3V3',short_name:'烬港行动',start_url:'/',display:'fullscreen',orientation:'landscape',background_color:'#0a1117',theme_color:'#0a1117'}))
+   return res.end(JSON.stringify({name:'烬港行动 · 5V5',short_name:'烬港行动',start_url:'/',display:'fullscreen',orientation:'landscape',background_color:'#0a1117',theme_color:'#0a1117'}))
  }
  if(req.url==='/favicon.ico'){res.writeHead(204);return res.end()}
  if(['/', '/index.html'].includes(req.url.split('?')[0])){
@@ -57,8 +59,8 @@ function lobby(r){
  for(let p of connected(r))send(p.ws,{k:'lobby',code:r.code,me:person(r,p),token:p.token,host:person(r,r.host),slots:r.seats.map(seatInfo)})
 }
 function add(r,ws,info){
- let pos=[0,3,1,4,2,5].find(i=>!r.seats[i])
- if(pos==null)return reject(ws,'房间已满，最多 6 位玩家')
+ let pos=entries.find(i=>!r.seats[i])
+ if(pos==null)return reject(ws,'房间已满，最多 10 位玩家')
  let nick=info.nick
  while(r.seats.some(p=>p?.nick===nick))nick=(nick+1)%names.length
  const p={ws,gun:info.gun,skin:skinId(info.skin),nick,token:randomBytes(16).toString('hex'),cmd:empty(),loaded:false}
@@ -70,15 +72,16 @@ function begin(r,p){
 }
 function prepare(r){
  const bag=names.map((_,i)=>i).filter(i=>!r.seats.some(q=>q?.nick===i))
- const choices=spares(r.seats.filter(Boolean).map(q=>q.skin))
- for(let i=0;i<6;i++)if(!r.seats[i])r.seats[i]={skin:choices.splice(randomInt(choices.length),1)[0],nick:bag.splice(randomInt(bag.length),1)[0],gun:[0,3,2,0,3,2][i]}
+ const choices=outfits(r.seats.filter(Boolean).map(q=>q.skin),COUNT-connected(r).length)
+ for(let i=0;i<COUNT;i++)if(!r.seats[i])r.seats[i]={skin:choices.splice(randomInt(choices.length),1)[0],nick:bag.splice(randomInt(bag.length),1)[0],gun:preset[i]}
  r.phase='loading';r.deadline=performance.now()+15000;r.events=[]
  let m=r.match=new Match((type,d)=>{
  const E=r.events
  switch(type){
  case 'shot':E.push([0,d.a.id,pack(d.end.x),pack(d.end.y),pack(d.end.z),!!d.victim]);break
  case 'damage':E.push([1,d.a.id,d.t.id,d.dmg,d.head]);break
- case 'kill':E.push([2,d.a.id,d.t.id,d.head,d.a.kills]);break
+ case 'kill':E.push([2,d.a.id,d.t.id,d.head,d.a.kills,+d.revenge,d.cause]);break
+ case 'puff':E.push([4,d.a.id,pack(d.x),pack(d.y),pack(d.z),d.kind]);break
  case 'spawn':E.push([3,d.id]);break
  }
  })
@@ -94,7 +97,8 @@ const pack=v=>Math.round(v*100)
 function publish(r){
  let m=r.match
  let state=JSON.stringify([Math.round(m.time*1000),...m.score.map(t=>Math.round(t*1000)),...m.inZone,m.actors.map(a=>[
- pack(a.x),pack(a.y),pack(a.z),Math.round(a.yaw*1000),Math.round(a.pitch*1000),pack(a.eye),Math.ceil(a.hp),pack(a.dead),a.mag,pack(a.reload),pack(a.move),pack(a.pass),a.kills,a.deaths,Math.floor(a.occupy),a.streak,pack(a.vy),+!!r.seats[a.id].ws,pack(a.skid),a.skid>0?Math.round(a.heading*1000):0,r.seats[a.id].cmd?.ack||0]),r.events,m.done])
+ pack(a.x),pack(a.y),pack(a.z),Math.round(a.yaw*1000),Math.round(a.pitch*1000),pack(a.eye),Math.ceil(a.hp),pack(a.dead),a.mag,pack(a.reload),pack(a.move),pack(a.pass),a.kills,a.deaths,Math.floor(a.occupy),a.streak,pack(a.vy),+!!r.seats[a.id].ws,pack(a.skid),a.skid>0?Math.round(a.heading*1000):0,r.seats[a.id].cmd?.ack||0,
+ +a.prone|a.frag<<1|a.smoke<<2|+!!a.hang<<3,pack(a.aim),pack(a.kick),a.nemesis]),r.events,m.done,packWorld(m)])
  r.events=[]
  for(let p of connected(r))if(p.loaded&&p.ws.readyState===1&&(p.ws.bufferedAmount<16384||m.done))p.ws.send(state)
  if(m.done){
@@ -123,7 +127,7 @@ function handle(ws,o){
  }else{
  if(rooms.size>=12)return reject(ws,'房间已满，请稍后再试')
  let code;do{code=String(randomInt(100000,1000000))}while(rooms.has(code))
- r={code,seats:Array(6).fill(null),phase:'lobby'}
+ r={code,seats:Array(COUNT).fill(null),phase:'lobby'}
  rooms.set(code,r)
  }
  return add(r,ws,o)
@@ -131,7 +135,7 @@ function handle(ws,o){
  if(r.phase==='lobby'){
  if(o.k==='run'&&r.host===p)prepare(r)
  else if(o.k==='side'){
- let i=person(r,p),j=r.seats.findIndex((q,b)=>!q&&(i<3)!==(b<3))
+ let i=person(r,p),j=r.seats.findIndex((q,b)=>!q&&(i<TEAM)!==(b<TEAM))
  if(j>=0){r.seats[i]=null;r.seats[j]=p;lobby(r)}
  else send(ws,{k:'note',msg:'另一队没有空位'})
  }else if(o.k==='skin'&&validSkin(o.skin)){p.skin=o.skin;lobby(r)}
@@ -156,6 +160,8 @@ function handle(ws,o){
   c.ack=stamp;c.since=r.step
   c.view=Math.min(r.match.time,Math.max(r.match.time-.32,view*.001))
  }
+ c.prone=!!(b&256)
+ if((b&1536)&&!c.item)c.item=b&512?1:2
  c.duckTap||=!!(b&128);c.jump||=!!(b&16);c.load||=!!(b&32);c.tap||=!!(b&64)
 }
 wss.on('connection',ws=>{
@@ -204,7 +210,7 @@ setInterval(()=>{
  return c
  })
  r.match.update(1/60,null,inputs)
- for(let c of inputs)if(c)c.jump=c.load=c.tap=c.duckTap=false
+ for(let c of inputs)if(c){c.jump=c.load=c.tap=c.duckTap=false;c.item=0}
  if(!(r.step%2)||r.match.done){r.match.remember();publish(r)}
  }
  }
@@ -217,8 +223,8 @@ setInterval(()=>{
 },6000).unref()
 httpd.on('error',e=>{console.error(e.code==='EADDRINUSE'?'端口已使用，请检查是否已经启动了联机窗口。':e.message);process.exitCode=1})
 httpd.listen(port,process.env.ASHPORT_BIND||'0.0.0.0',()=>{
- if(cloud){console.log('Ashport 3v3 listening on port '+port);return}
- console.log('烬港行动 · 3v3    房主打开 http://127.0.0.1:'+port+'/')
+ if(cloud){console.log('Ashport 5v5 listening on port '+port);return}
+ console.log('烬港行动 · 5v5    房主打开 http://127.0.0.1:'+port+'/')
  console.log('同一网络的手机 / 电脑可用以下地址，或扫描房间二维码：')
  for(let a of addresses)console.log('   '+a)
  console.log('对战期间请保持此窗口开启。关闭窗口或按 Ctrl+C 即可停止服务。')
