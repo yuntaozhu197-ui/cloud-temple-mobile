@@ -1,0 +1,163 @@
+import * as T from 'three'
+import {V,clamp,PI,sin,cos,max,min,R,rand,materials,sky,paint} from './art.js'
+import {buildMap,points} from './map.js'
+import {viewWeapon,soldier,guns} from './actors.js'
+import {Match} from './match.js'
+export const colors=['#40c7ff','#ff5954','#ffba36']
+export class Field {
+ constructor(canvas,event){
+ let renderer=this.renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false})
+ renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap
+ renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;renderer.autoClear=false
+ let scene=this.scene=new T.Scene()
+ let camera=this.camera=new T.PerspectiveCamera(70,innerWidth/innerHeight,.048,205)
+ camera.rotation.order='YXZ'
+ this.mat=materials();this.light=sky(scene)
+ this.weather=buildMap(scene,this.mat)
+ this.meshes=[];this.cast=Array.from({length:6},(_,i)=>{
+ let a=soldier(i>=3,this.mat,i%3);scene.add(a.group);return a
+ })
+ this.viewmodel=new T.Scene();this.eye=new T.PerspectiveCamera(61,camera.aspect,.015,4)
+ this.viewmodel.add(new T.HemisphereLight(0xe0edff,0xbab1a0,1.9))
+ let light=new T.DirectionalLight(0xffe1bd,2.8);light.position.set(2,3,-1);this.viewmodel.add(light)
+ let rim=new T.DirectionalLight(0xc4dfff,1.24);rim.position.set(-3,1,2);this.viewmodel.add(rim)
+ this.view=guns.map((_,i)=>viewWeapon(i,this.mat))
+ for(let v of this.view)this.viewmodel.add(v.root)
+ let flashLamp=this.flashLamp=new T.PointLight(0xffaa33,0,1.9);this.viewmodel.add(flashLamp)
+ this.fx=[]
+ this.pools={spray:[],trail:[],chip:[]}
+ this.spark=paint(64,64,(g,w)=>{let grad=g.createRadialGradient(32,32,0,32,32,32);grad.addColorStop(0,'#fff');grad.addColorStop(.26,'#ffeba3b9');grad.addColorStop(.58,'#ffa62952');grad.addColorStop(1,'#ffb43900');g.fillStyle=grad;g.fillRect(0,0,w,w)})
+ this.trail=new T.BoxGeometry(.012,.012,1)
+ this.sparkMat=new T.SpriteMaterial({map:this.spark,transparent:true,depthWrite:false,blending:T.AdditiveBlending})
+ this.bulletMat=new T.MeshBasicMaterial({color:0xffcc6d,transparent:true,opacity:.7,depthWrite:false,blending:T.AdditiveBlending})
+ this.debris=new T.BoxGeometry(.036,.046,.035)
+ this.chip=new T.MeshBasicMaterial({color:0x857c6a})
+ this.match=new Match(event);this.sway=0;this.roll=0;this.active=-1;this.lastTime=-1
+ }
+ resize(quality,width=innerWidth,height=innerHeight){
+ const {renderer:r}=this,a=width/height
+ this.quality=quality
+ const budget=[1.45e6,2.8e6,5.6e6][quality]
+ r.setPixelRatio(min(Math.sqrt(budget/(width*height)),min(devicePixelRatio,quality==0?1:1.6)*[.8,1,1.18][quality]))
+ r.setSize(width,height,false);r.shadowMap.enabled=quality!==0;r.shadowMap.needsUpdate=true
+ for(let c of [this.camera,this.eye]){c.aspect=a;c.updateProjectionMatrix()}
+ }
+ effect(type){
+ const pool=this.pools[type]
+ if(pool.length)return pool.pop()
+ let mesh=type==='spray'?new T.Sprite(this.sparkMat):type==='trail'?new T.Mesh(this.trail,this.bulletMat):new T.Mesh(this.debris,this.chip)
+ mesh.userData.pool=pool
+ return mesh
+ }
+ add(mesh,loc,t,vel){
+ mesh.position.copy(loc);this.scene.add(mesh);this.fx.push({mesh,t,vel})
+ }
+ shot({a,end,src,dir,victim}){
+ if(!a||!end||!src||this.fx.length>144)return
+ const vector=v=>Array.isArray(v)?V(...v):V(v.x,v.y,v.z)
+ let player=a.id===0,s=vector(src)
+ end=vector(end);dir=dir?vector(dir):end.clone().sub(s).normalize()
+ if(player){
+ let flash=this.view[a.weapon||0].flash;flash.visible=true;flash.rotation.z=rand()*6.28
+ s.add(V(.145*(1-(this.match.aim||0)),-.191,-.62).applyQuaternion(this.camera.quaternion))
+ }else{
+ this.cast[a.slot].flash=.13
+ s.add(V(.08*cos(a.yaw||0),-.44,.08*sin(a.yaw||0))).addScaledVector(dir,.94)
+ let f=this.effect('spray');f.scale.setScalar(.92);this.add(f,s,.072)
+ }
+ let d=s.distanceTo(end)
+ if(d>1.25){
+ let l=min(d*.46,R(.53,2.4)),t=this.effect('trail')
+ this.add(t,s.clone().lerp(end,player?.54:R(.26,.72)),.046);t.scale.z=l;t.lookAt(end)
+ }
+ if(d>80)return
+ let u=end.clone().addScaledVector(dir,-.055)
+ let f=this.effect('spray');f.scale.setScalar(victim?.32:.62);this.add(f,u,.087)
+ const count=this.quality===0?1:3
+ if(!victim&&u.distanceToSquared(this.camera.position)<480)
+ for(let i=0;i<count;i++)this.add(this.effect('chip'),u,.42,V(R(-1,1),R(.6,2.8),R(-1,1)).addScaledVector(dir,-1.7))
+ }
+ render(dt){
+ const g=this.match,p=g.me,r=this.renderer,c=this.camera,aim=clamp(g.aim||0),tm=g.time||0
+ if(!p)return
+ const weapon=guns[p.weapon]?p.weapon:0,w=guns[weapon],v=this.view[weapon],mesh=v.root
+ if(weapon!==this.active||tm<this.lastTime){
+ this.active=weapon;this.sway=0
+ this.view.forEach((variant,i)=>{variant.root.visible=i===weapon;variant.flash.visible=false})
+ }
+ this.lastTime=tm
+ let wnd=p.dead?clamp((3-p.dead)*2.3):0
+ const skid=p.skid?sin(PI*p.skid/.68):0
+ let step=p.step||0,k=g.kick||0,motion=(p.move||0)*(1-aim*.86)*(p.skid?.08:1),bob=sin(step)*motion
+ c.position.set(p.x,(p.y||0)+(p.eye||1.59)+.032*bob-wnd*.78,p.z)
+ c.rotation.set((p.pitch||0)+k*.006-wnd*.12,-(p.yaw||0),.003*bob+wnd*.24+.055*skid*(1-aim),'YXZ')
+ const base=70+max(0,1.34-c.aspect)*13
+ const fov=w.scope?360/PI*Math.atan(Math.tan(base*PI/360)/w.scope):w.zoom+base-70
+ c.fov=base+(fov-base)*aim+(g.sprint?4:0)+skid*6*(1-aim);c.updateProjectionMatrix()
+ c.updateMatrixWorld()
+ for(const h of this.cast)h.group.visible=false
+ for(let a of g.actors){
+ if(!a||a===p)continue
+ let h=this.meshes[a.id]=this.cast[a.slot],v=a.dead?clamp((3-a.dead)*3):0
+ h.group.visible=(v===0||a.dead>1.82)&&Math.hypot(a.x-p.x,a.z-p.z)>(a.team?.45:1.36)
+ if(!h.group.visible)continue
+ if(h.uniform.transparent!==!a.team){h.uniform.transparent=h.stripe.transparent=!a.team;h.uniform.needsUpdate=h.stripe.needsUpdate=true}
+ if(a.team){h.uniform.opacity=h.stripe.opacity=1;h.uniform.depthWrite=h.stripe.depthWrite=true}
+ if(!a.team){
+ let dx=a.x-p.x,dz=a.z-p.z,off=Math.abs(dx*cos(p.yaw)+dz*sin(p.yaw)),fwd=dx*sin(p.yaw)-dz*cos(p.yaw)
+ let fade=fwd>0?clamp((off-.36)/.55)+clamp((fwd-6)/7):1
+ let visible=clamp(.07+fade*.93)
+ h.uniform.opacity=h.stripe.opacity=visible
+ h.uniform.depthWrite=h.stripe.depthWrite=visible>.55
+ }
+ h.group.position.set(a.x,a.y||0,a.z);h.group.rotation.y=-(a.yaw||0)
+ const move=clamp(a.move||0),phase=a.step??(tm*10+a.id),duck=clamp((1.59-(a.eye||1.59))/.535)
+ const slipping=a.skid>0
+ const tilt=slipping?1.44:duck*1.09,swing=sin(phase)*move*(.58-.34*duck)
+ h.body.rotation.x=-v*1.55;h.body.position.y=.24*v-.41*duck-.035*move*Math.abs(sin(phase))-(slipping?.13:0)
+ h.flash=max(0,h.flash-dt)
+ h.head.rotation.z=.048*sin(tm*2.6+a.slot*7)+.051*sin(phase)*move
+ h.head.rotation.x=(a.pitch||0)*.41-.045*cos(tm*3.7+a.slot)+h.flash*.7
+ h.eyes.scale.y=1-.96*clamp(1-Math.abs(((tm+a.slot*.76)%3.46)-.26)*14)
+ h.tail.rotation.y=sin(tm*4+a.slot)*.58+.28*move*sin(phase)
+ h.tail.rotation.x=-.29+.25*sin(tm*5+a.slot)+move*.13
+ h.torso.rotation.z=slipping?.19:.037*sin(phase)*move
+ h.torso.rotation.y=sin(phase)*.074*move
+ h.torso.rotation.x=-(move*.08+.091*duck)+(a.pitch||0)*.37
+ h.torso.position.y=.734-.132*duck+.008*sin(tm*3+a.id)
+ for(let j=0;j<2;j++){
+ let stride=j===0?swing:-swing
+ h.limbs[j].rotation.x=slipping?tilt+.13*j:tilt+stride
+ h.knees[j].rotation.x=slipping?-.32-.43*j:-2*tilt-max(0,sin(phase+(j?0:PI)))*move*.52
+ }
+ }
+ this.weather(tm,g.point||points[0],colors[g.owner]||colors[2])
+ for(let i=this.fx.length-1;i>=0;i--){
+ let a=this.fx[i];a.t-=dt
+ if(a.t<=0){
+ this.scene.remove(a.mesh)
+ const pool=a.mesh.userData.pool
+ if(pool&&pool.length<72)pool.push(a.mesh)
+ const tail=this.fx.pop();if(i<this.fx.length)this.fx[i]=tail
+ continue
+ }
+ if(a.vel){a.vel.y-=dt*8;a.mesh.position.addScaledVector(a.vel,dt)}
+ }
+ r.clear();r.render(this.scene,c)
+ if(p.dead)return
+ let reload=p.reload?sin(PI*(1-p.reload/w.reload)):0
+ this.sway+=(Number(!!g.sprint)-this.sway)*(1-Math.exp(-dt*12))
+ let hip=1-aim,spr=this.sway*hip
+ this.eye.fov=61+(v.aimFov-61)*aim;this.eye.updateProjectionMatrix()
+ v.ticks.visible=aim>.9
+ let aspectMul=clamp(c.aspect*.83,.44,1)
+ mesh.position.set((.207*aspectMul+.014*cos(step*.5)*motion+.002*sin(tm*2))*hip-.058*reload-.078*spr,
+ (-.134+bob*.009-.019*spr+.003*cos(tm*2))*hip-.108*reload+.005*k,
+ -.094+.056*hip+.041*k+.063*reload)
+ mesh.rotation.set(.018*hip+(.014+.043*hip)*k-.1*spr+.28*reload,.124*hip+.016*bob*hip+.46*spr-.155*reload,
+ -.04*hip-.33*skid*hip-.75*reload+.195*spr-.013*bob*hip,'YXZ')
+ v.flash.visible=k>.51;this.flashLamp.intensity=k>.51?.59:0
+ this.flashLamp.position.set(.02,-.137,-.818)
+ r.clearDepth();r.render(this.viewmodel,this.eye)
+ }
+}

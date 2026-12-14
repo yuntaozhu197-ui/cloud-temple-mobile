@@ -1,0 +1,52 @@
+#body .tip,.roomTip{font-size:13px;color:#b3c4d3;margin-top:13px}
+.teams,.share{display:flex;gap:12px;font-size:14px}
+.squad{flex:1;background:#09172291;padding:5px 11px 9px;min-width:0;border-top:2px solid #47caff}
+.squad+.squad{border-color:#ff7164}
+.mate{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.empty{color:#748691}.you,#copy,#alt{color:var(--gold)}
+#copy,#alt{min-height:33px;padding-right:14px}
+.share{margin-top:12px;align-items:center;font-size:13px}
+.share>div+div{flex:1;min-width:0}
+#body #invite{display:block;width:100%;min-width:0;padding:6px;font-size:14px;margin-top:5px}
+#qr svg{width:110px;height:110px;stroke:none;fill:black;shape-rendering:crispEdges}
+#overlay[data-dialog=end] .modal{text-align:center;background:linear-gradient(100deg,transparent,#081727c9 23%,#081727c9 77%,transparent);border:none;box-shadow:none}
+#overlay[data-dialog=end] h2{font-size:clamp(60px,min(13vh,20vw),124px);letter-spacing:.18em;text-indent:.18em;transform:skew(-8deg);font-weight:1000;color:var(--gold);text-shadow:0 3px 28px #d1851a50}
+#overlay[data-dialog=end] .small{display:none}
+#overlay[data-dialog=end] #buttons{max-width:310px;margin:auto}
+@media(max-height:600px) and (orientation:landscape){
+#overlay[data-dialog=room] .modal{width:min(95vw,690px);padding:11px 22px}
+#overlay[data-dialog=room] .small{display:none}
+#overlay[data-dialog=room] #body{display:grid;grid-template-columns:1.14fr 1fr;gap:5px 13px}
+.teams{gap:6px}
+.squad{padding:4px 7px;font-size:12px}.mate{font-size:12px}
+.share{grid-row:1;grid-column:2;margin:0;font-size:12px}
+.roomTip{margin:0;font-size:12px}#qr svg{width:90px;height:90px}
+#overlay[data-dialog=room] #buttons button{height:38px}
+#overlay[data-dialog=room] h2{font-size:22px}
+#overlay[data-dialog=room] select{font-size:13px}
+}
+@media(max-width:445px){.squad{padding:4px 6px}.mate{font-size:12px}.teams{gap:6px}#body select{max-width:64%}#qr svg{width:94px;height:94px}#overlay[data-dialog=room] #buttons button{min-width:60px}}
+
+#overlay[data-dialog=network] #buttons button{min-width:0;white-space:nowrap}
+#overlay[data-dialog=network] .primary{font-weight:850}
+#overlay[data-dialog=network] #code{text-align:center;letter-spacing:.09em}
+#overlay[data-dialog=network] #code::placeholder{font-size:14px;letter-spacing:0}
+#overlay[data-dialog=network] #buttons,#overlay[data-dialog=room] #buttons{flex-wrap:nowrap}
+@media(max-height:600px) and (orientation:landscape){
+#overlay[data-dialog=network] .small,#overlay[data-dialog=settings] .small{display:none}
+#overlay[data-dialog=network] .modal,#overlay[data-dialog=settings] .modal{width:min(94vw,550px);padding:12px 24px}
+#overlay[data-dialog=network] #body label,#overlay[data-dialog=settings] #body label{min-height:39px}
+#overlay[data-dialog=network] #body p{margin:6px 0;font-size:12px}
+#overlay[data-dialog=network] h2,#overlay[data-dialog=settings] h2{font-size:22px;margin:2px 0 5px}
+#overlay[data-dialog=network] #buttons,#overlay[data-dialog=settings] #buttons{margin-top:7px}
+#overlay[data-dialog=network] #buttons button,#overlay[data-dialog=settings] #buttons button{height:41px}
+#overlay[data-dialog=room] #buttons button{min-width:0;white-space:nowrap}
+#body select{max-width:69%;font-size:15px}
+#body #code{padding:6px;width:60%}
+}
+@media(max-height:315px) and (orientation:landscape){
+#overlay[data-dialog=network] #body p,.roomTip{display:none}
+#overlay[data-dialog=room] .modal{padding:6px 16px}
+#overlay[data-dialog=room] h2{margin:3px 0}
+#overlay[data-dialog=room] #buttons{margin-top:6px}
+}

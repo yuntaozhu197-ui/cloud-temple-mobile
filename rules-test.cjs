@@ -1,0 +1,181 @@
+'use strict'
+// Run with node work/rules-test.cjs. Build the production modules in memory.
+const assert = require('node:assert/strict')
+const {buildSync} = require('esbuild')
+const src = `
+ export {Match} from './match.js'
+ export {guns,names} from './weapons.js'
+ export {initCollision,walls,points,zonesize,trace} from './map.js'
+`
+const bundle = buildSync({stdin:{contents:src,resolveDir:__dirname},
+  platform:'node',format:'cjs',bundle:true,write:false}).outputFiles[0].text
+const api = {exports:{}}
+let seed = 0x7f2bb3
+const random = () => (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296
+new Function('module','exports','require','Math',bundle)(api,api.exports,require,
+  Object.assign(Object.create(Math),{random}))
+const {Match,guns,names,initCollision,walls,points,zonesize,trace}=api.exports
+initCollision()
+const count=walls.length
+initCollision()
+assert.equal(walls.length,count)
+assert.equal(points.length,1)
+assert(zonesize>=8.5)
+for(const side of [-1,1]){
+  assert.equal(trace(0,1.6,29*side,0,0,-side,29),29)
+  assert(trace(-2.57*side,1.65,8*side,0,0,-side,9)<3)
+  assert(trace(2.62*side,1.12,8*side,0,0,-side,9)<3)
+}
+// A binary fraction makes every boundary exact, including the final tick.
+const hz=64, idle={x:0,z:0,aim:false,fire:false,jump:false,low:false,fast:false}
+const advance=(game,ticks,input=idle)=>{
+  for(let i=0;i<ticks;i++)game.update(1/hz,input)
+}
+function setup(weapon=0,bots=false,difficulty=1){
+  const game=new Match(()=>{})
+  game.start(weapon,difficulty)
+  if(!bots)game.bot=()=>{}
+  assert.equal(game.actors.length,6)
+  assert.equal(new Set(game.actors.map(a=>a.name)).size,6)
+  assert(game.actors.every(a=>names.includes(a.name)))
+  assert.equal(game.actors.filter(a=>a.team===0).length,3)
+  assert.equal(game.actors.filter(a=>a.team===1).length,3)
+  assert.equal(game.me,game.actors[0])
+  assert.equal(game.me.team,0)
+  assert.equal(game.left,180)
+  assert.deepEqual(game.score,[0,0])
+  return game
+}
+function place(a,z){Object.assign(a,{x:0,y:0,z,pass:0})}
+function verifyStopped(game){
+  assert(game.done)
+  const final=[game.time,game.left,...game.score]
+  advance(game,hz)
+  assert.deepEqual([game.time,game.left,...game.score],final)
+}
+const g=setup(),blue=g.me,mate=g.actors.find(a=>a!==blue&&a.team===blue.team),
+  red=g.actors.find(a=>a.team!==blue.team)
+advance(g,hz)
+assert.deepEqual(g.score,[0,0])
+place(blue,zonesize-.1)
+advance(g,1)
+assert.deepEqual(g.score,[1/hz,0],'must score from the first eligible tick')
+place(mate,3)
+advance(g,hz-1)
+assert.deepEqual(g.score,[1,0],'multiple occupants must not multiply time')
+place(red,-2)
+advance(g,hz)
+assert.deepEqual(g.score,[1,0],'contested')
+red.dead=10
+advance(g,hz)
+assert.deepEqual(g.score,[2,0],'eliminated occupants must not contest')
+place(blue,zonesize+.1);place(mate,17)
+advance(g,2*hz)
+assert.deepEqual(g.score,[2,0],'empty point')
+red.dead=0
+advance(g,hz)
+assert.deepEqual(g.score,[2,1],'opposing team earns time immediately')
+place(red,-15)
+advance(g,(180-g.time)*hz-1)
+assert.equal(g.time,180-1/hz)
+assert.equal(g.done,false)
+assert.deepEqual(g.score,[2,1])
+advance(g,1)
+assert.equal(g.left,0)
+assert.deepEqual(g.score,[2,1])
+verifyStopped(g)
+for(const team of [0,1]){
+  const game=setup()
+  const a=game.actors.find(p=>p.team===team)
+  place(a,1)
+  advance(game,14*hz)
+  place(a,14)
+  advance(game,3*hz)
+  place(a,-3)
+  advance(game,26*hz-1)
+  assert.equal(game.done,false)
+  assert.equal(game.score[team],40-1/hz)
+  advance(game,1)
+  assert.equal(game.score[team],40)
+  assert.equal(game.time,43)
+  verifyStopped(game)
+}
+console.log('PASS: map, 3v3, single point, instant/contested/empty time, 40 s for both teams, 180 s cutoff')
+assert.equal(guns.length,6)
+assert.deepEqual(new Set(guns.map(gun=>gun.label)),new Set(['突击步枪','狙击枪','射手步枪','冲锋枪','霰弹枪','轻机枪']))
+for(const [index,weapon] of guns.entries()){
+  const game=setup(index)
+  assert.notEqual(typeof game.switchGun,'function')
+  const a=game.me
+  assert.equal(a.weapon,index)
+  assert.equal(a.mag,weapon.cap)
+  advance(game,hz)
+  const eye=a.eye
+  advance(game,hz,{...idle,low:true})
+  assert(a.eye<eye-.1)
+  advance(game,1,{...idle,fire:true})
+  assert(a.mag<weapon.cap)
+  assert.equal(a.weapon,index)
+  game.load(a)
+  advance(game,Math.ceil((weapon.reload+1)*hz))
+  assert.equal(a.mag,weapon.cap)
+  assert.equal(a.weapon,index)
+  a.dead=2/hz
+  advance(game,3)
+  assert.equal(a.dead,0)
+  assert.equal(a.weapon,index)
+  assert.equal(a.mag,weapon.cap)
+}
+console.log('PASS: crouch, selection, shot, reload, respawn and locked loadout:',guns.map(w=>w.label).join(' / '))
+for(let level=0;level<3;level++){
+  const game=setup(level,true,level)
+  const weapons=game.actors.map(a=>a.weapon)
+  for(let tick=0;tick<180*hz&&!game.done;tick++){
+    game.update(1/hz,idle)
+    if(tick%hz===0){
+      assert.deepEqual(game.actors.map(a=>a.weapon),weapons)
+      for(const a of game.actors)assert([a.x,a.y,a.z,a.hp,a.mag].every(Number.isFinite))
+      assert.equal(game.point.x,points[0].x)
+      assert.equal(game.point.z,points[0].z)
+    }
+  }
+  verifyStopped(game)
+  assert(game.time<=180 && game.time>=40)
+  assert(Math.max(...game.score)<=40)
+  assert(game.time===180||Math.max(...game.score)===40)
+  assert(game.score[0]+game.score[1]>0)
+  assert(game.score[0]+game.score[1]<=game.time)
+  console.log('PASS: simulated round',level+1,'elapsed',game.time.toFixed(2),'s, score',game.score.map(v=>v.toFixed(2)).join(' / '))
+}
+
+for(let sx of [-1,1])for(let sz of [-1,1])for(let dt of [1/60,1/100]){
+ const game=setup(),p=game.me
+ const run={...idle,z:1,fast:true}
+ Object.assign(p,{x:12.2*sx,z:29.6*sz,yaw:sz>0?0:Math.PI})
+ for(let target of [19.45,10.22]){
+  for(let i=0;i<500&&p.z*sz>target;i++)game.human(p,run,dt)
+  const y=target>11?4.22:8.62
+  assert(Math.abs(p.y-y)<.005,'height '+JSON.stringify([p.x,p.y,p.z,sx,sz]))
+  assert(Math.abs(p.z*sz-target)<.2)
+ }
+ for(let i=0;i<500&&p.z*sz<29;i++)game.human(p,{...idle,z:-1},dt)
+ assert(p.z*sz>=29&&p.y===0,'down '+[p.x,p.y,p.z])
+ // window, sill, roof, deck
+ assert.equal(trace(7.5*sx,5.81,7.85*sz,0,0,-sz,5),5)
+ assert(trace(7.5*sx,4.88,7.85*sz,0,0,-sz,5)<2)
+ assert(trace(7.5*sx,5.81,7.85*sz,0,-1,0,8)<1.61)
+ assert(trace(7.5*sx,5.81,7.85*sz,0,1,0,8)<2.48)
+}
+console.log('PASS all four staircases, roofs, return route, windows and floor collision')
+{
+ const g=setup(),p=g.me
+ for(let i=0;i<18;i++)g.human(p,{...idle,z:1,fast:true},1/60)
+ let z=p.z
+ g.human(p,{...idle,low:true},1/60)
+ assert(p.skid>.65)
+ for(let i=0;i<40;i++)g.human(p,idle,1/60)
+ assert(p.eye<.8 && z-p.z>4.9&&z-p.z<5.6)
+ for(let i=0;i<40;i++)g.human(p,idle,1/60)
+ assert(p.eye>1.55&&!p.skid)
+ console.log('PASS sprint + tap, travel and recovery', (z-p.z).toFixed(2))
+}

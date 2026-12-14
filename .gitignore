@@ -1,12 +1,4 @@
 node_modules/
 dist/
-data/
-*.sqlite
-*.sqlite-shm
-*.sqlite-wal
-*.log
-.env
-.env.*
-!.env.example
-.DS_Store
-
+hosttest/
+烬港行动3v3.html

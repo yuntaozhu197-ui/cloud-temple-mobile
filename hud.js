@@ -1,0 +1,320 @@
+import {V,PI,clamp,min,max,abs,hypot,cos,sin} from './art.js'
+import {colors} from './scene.js'
+import {walls,zonesize,stairs} from './map.js'
+import {guns} from './weapons.js'
+import {canSee,GOAL} from './match.js'
+export const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')
+const percent=s=>(Math.round(clamp(s/GOAL)*1000+1e-7)/10).toFixed(1)+'%'
+const white='#fafdff',gold=colors[2],red=colors[1],blue=colors[0],dark='#08151fce'
+const cn=' "Microsoft YaHei",sans-serif',num=' Bahnschrift,Arial,sans-serif'
+function shape(c,x,y,r,col,edge=false){
+ c.beginPath();c.arc(x,y,r,0,2*PI)
+ if(edge){c.lineWidth=1.5;c.strokeStyle=col;c.stroke()}else{c.fillStyle=col;c.fill()}
+}
+function path(c,col,...nodes){
+ c.beginPath();c.moveTo(nodes[0],nodes[1]);for(let i=2;i<nodes.length;i+=2)c.lineTo(nodes[i],nodes[i+1]);c.closePath();c.fillStyle=col;c.fill()
+}
+export class HUD{
+ constructor(canvas){
+ this.canvas=canvas;this.ctx=canvas.getContext('2d')
+ this.profiles=guns.map((_,i)=>{
+ let id=document.querySelector('#w'+i+' use')?.getAttribute('href')
+ return id?Array.from(document.querySelectorAll(id+' path'),el=>({
+  d:new Path2D(el.getAttribute('d')),fill:el.getAttribute('fill')||el.parentNode.getAttribute('fill'),
+  stroke:el.hasAttribute('stroke'),width:Number(el.getAttribute('stroke-width'))||1
+ })):[]
+ })
+ this.clear()
+ }
+ clear(){
+ this.medal=null;this.feed=[];this.damage=[];this.kill=null;this.hit=null;this.killer=null;this.map=null
+ }
+ resize(width=innerWidth,height=innerHeight,turn=0){
+ this.dpr=min(1.65,devicePixelRatio)
+ this.canvas.width=width*this.dpr;this.canvas.height=height*this.dpr
+ this.scale=min(width/1160,height/740)
+ if(width<height)this.scale=width/655
+ this.w=width/this.scale;this.h=height/this.scale
+ const inset=document.createElement('div')
+ inset.style.cssText='position:fixed;visibility:hidden;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)'
+ document.body.append(inset)
+ const safe=getComputedStyle(inset)
+ const edges=['Top','Right','Bottom','Left']
+ this.safe=edges.map((_,i)=>(parseFloat(safe['padding'+edges[(i+turn+4)%4]])||0)/this.scale)
+ inset.remove()
+ }
+ event(g,type,d){
+ let t=g.time
+ if(type==='medal')this.medal={n:d,time:t}
+ if(type==='kill'){
+ this.feed.unshift({...d,time:t,w:guns[d.a.weapon]?.name||'›'})
+ if(d.a.id===g.me.id)this.kill={...d,time:t}
+ if(d.t.id===g.me.id)this.killer=d.a
+ }
+ if(type==='hit')this.hit={...d,time:t,lethal:d.lethal||d.t?.hp<=0}
+ if(type==='hurt')this.damage.push({time:t,ang:Math.atan2(d.x-g.me.x,g.me.z-d.z)})
+ if(type==='spawn'&&(!d||d.id===g.me.id)){this.damage=[];this.hit=this.kill=this.killer=null}
+ }
+ radarMap(){
+ if(this.map)return this.map
+ let map=this.map=document.createElement('canvas')
+ map.width=540;map.height=660
+ let cx=map.getContext('2d');cx.setTransform(10,0,0,10,270,330)
+ cx.fillStyle='#233645';cx.fillRect(-26,-32,52,64)
+ for(let o of walls)if(o.y<1.6){
+ cx.fillStyle=o.h>1.62?'#8394a0':'#536575';cx.fillRect(o.l,o.f,o.w,o.d)
+ }
+ for(const s of stairs)if(!s.lo){cx.fillStyle=gold;cx.fillRect(s.x-s.width/2,s.start,s.width,s.end-s.start)}
+ return map
+ }
+ draw(field,tab,touch){
+ let g=field.match,p=g.me,c=this.ctx,W=this.w,H=this.h,X=W*.5,Y=H*.5,s=this.scale*this.dpr,t=g.time
+ c.setTransform(s,0,0,s,0,0);c.clearRect(0,0,W,H)
+ const text=(str,x,y,size=16,col=white,align='center',font=cn,weight=700)=>{
+ c.font=weight+' '+size+'px'+font;c.textAlign=align;c.textBaseline='middle';c.fillStyle=col;c.shadowColor='#000a';c.shadowBlur=3;c.shadowOffsetY=1;c.fillText(str,x,y);c.shadowBlur=c.shadowOffsetY=0
+ },box=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h)},line=(x,y,u,v,col,w=2)=>{c.strokeStyle=col;c.lineWidth=w;c.beginPath();c.moveTo(x,y);c.lineTo(u,v);c.stroke()}
+ const project=(x,y,z)=>{let f=V(x,y,z).project(field.camera);return {x:X*(1+f.x),y:Y*(1-f.y),behind:f.z>1||f.z<0}}
+ let vignette=c.createRadialGradient(X,Y,H*.18,X,Y,max(X*.98,Y*1.4));vignette.addColorStop(0,'#00000000');vignette.addColorStop(.58,'#05101b07');vignette.addColorStop(1,'#05101b87');box(0,0,W,H,vignette)
+ this.damage=this.damage.filter(k=>t-k.time<.72)
+ if(this.damage.length||p.hp<32){
+ let d=c.createRadialGradient(X,Y,H*.26,X,Y,H*.83)
+ d.addColorStop(0,'#87000000');d.addColorStop(1,'#b0130bec')
+ c.globalAlpha=this.damage.length?.71:.4+.13*cos(t*5);box(0,0,W,H,d);c.globalAlpha=1
+ for(let k of this.damage){
+ c.save();c.translate(X,Y);c.rotate(k.ang-p.yaw)
+ c.globalAlpha=clamp(1-(t-k.time)/.72)
+ path(c,'#ff3930',-46,-95,0,-119,46,-95,0,-105);c.restore()
+ }}
+ const z=g.point,D=hypot(z.x-p.x,z.z-p.z),active=D<=zonesize&&!p.dead&&p.y<4,cc=colors[g.owner]||gold
+ const los=g.actors.map(a=>a.id&&!a.dead&&(a.team===0||canSee(p,a)))
+ let marker
+ if(!active&&!p.dead){
+ let pos=project(z.x,4.9,z.z),ang=Math.atan2(z.x-p.x,p.z-z.z)-p.yaw
+ let left=touch?W*.18:56,right=touch?W*.87:W-56
+ let x=pos.behind?(sin(ang)>0?right:left):clamp(pos.x,left,right),y=clamp(pos.y,165,H-180)
+ if(abs(x-X)<72&&abs(y-Y)<120)y=Y-125
+ if(pos.behind||x!==pos.x){y=Y;let k=x<X?-1:1;path(c,cc,x+k*25,y-9,x+k*36,y,x+k*25,y+9)}
+ c.save();c.translate(x,y);c.rotate(PI/4)
+ box(-14,-14,28,28,cc);box(-11.8,-11.8,23.6,23.6,dark);c.restore()
+ path(c,cc,x-5,y-8,x+6,y-5,x-5,y);line(x-5,y-8,x-5,y+8,cc,2)
+ text(Math.ceil(D)+' m',x,y+34,touch?18:15,white,'center',num)
+ marker={x,y}
+ }
+ let labels=[]
+ for(let a of g.actors){
+ if(!los[a.id])continue
+ let q=project(a.x,(a.y||0)+(a.eye||1.59)+.58,a.z)
+ if(q.behind||q.x<0||q.x>W||q.y<85||q.y>H)continue
+ let x=q.x,y=q.y,k=colors[a.team]
+ if(!a.team){
+ if(!field.meshes[a.id].group.visible||field.meshes[a.id].uniform.opacity<.55||hypot(x-X,y-Y)<58||marker&&abs(x-marker.x)<72&&abs(y-marker.y)<74)continue
+ path(c,blue,x-6,y-6,x,y-2,x+6,y-6,x+6,y-2,x,y+3,x-6,y-2)
+ if(hypot(x-X,y-Y)>96&&g.aim<.55&&x>65&&x<W-65&&!labels.some(q=>abs(q.x-x)<130&&abs(q.y-y)<25)){
+ text(a.name,x,y-18,touch?17:14,'#a1e7ff')
+ labels.push(q)
+ }
+ }else{
+ path(c,'#400600',x-6,y-6,x+6,y-6,x,y+3);path(c,k,x-5,y-6,x+5,y-6,x,y+1)
+ if(a.hp<99){box(x-17,y-14,34,4,'#180b0be8');box(x-17,y-14,.34*a.hp,4,k)}
+ }
+ }
+ // Mirror the two progress bars around the match clock. A neutral or contested
+ // point has no owner, so neither bar flashes or advances in either state.
+ const portrait=W<H,compressed=W<850
+ const [topInset,rightInset,bottomInset,leftInset]=this.safe
+ const top=max(topInset+4,touch?11:17)+(touch&&portrait?51/this.scale:0)
+ const rosterX=max(leftInset+7,touch?16:22)
+ const rosterY=portrait?top+99:top+2
+ const radarSize=touch?(portrait?W*.16:H*.18):min(152,W*.135)
+ const radarRight=rightInset+(touch?10:22)
+ const scoreScale=portrait?.94:min(1.06,(X-max(rosterX+207,radarRight+radarSize+(touch?51/this.scale:10)))/266)
+ c.save();c.translate(X,top);c.scale(scoreScale,scoreScale)
+ path(c,'#0b1722e0',-231,0,231,0,211,51,-211,51)
+ for(let i of [0,1]){
+ let side=i?1:-1,frac=clamp(g.score[i]/GOAL)
+ c.save()
+ if(i)c.scale(-1,1)
+ let grad=c.createLinearGradient(-230,0,-46,0)
+ grad.addColorStop(0,i?'#8c323447':'#1288c744');grad.addColorStop(1,i?'#ba3741ed':'#156ba6ef')
+ path(c,grad,-231,0,-52,0,-42,51,-211,51)
+ path(c,'#dbefff9e',-53,0,-51,0,-41,51,-43,51)
+ for(let j=0;j<2;j++){
+ let x=-249-j*16
+ path(c,i?'#c4414aa8':'#187cc2cc',x,0,x+12,0,x+32,51,x+20,51)
+ }
+ box(-207,38,157,9,'#02080fba')
+ if(frac>0)box(-50-157*frac,38,157*frac,9,colors[i])
+ for(let j=1;j<4;j++)box(-50-j*157/4,38,1.4,9,'#e0f0ff80')
+ c.restore()
+ let mid=side*130
+ const faction=(i+p.faction)%2
+ text(faction?'匪方':'警方',mid-51,20,touch?19:17)
+ text(percent(g.score[i]),mid+22,21,27,white,'center',num)
+ }
+ text(fmt(Math.ceil(g.left)),0,27,28,g.left<=20?'#ff8765':white,'center',num)
+ const info=g.contested?'争夺中 · 暂停计时':g.owner===0?'我方占领':g.owner===1?'敌方占领':'无人占领'
+ const infoColor=g.contested?gold:g.owner<0?'#e9f1f5':g.owner?'#ff8d83':'#71deff'
+ path(c,'#06131edb',-126,51,126,51,112,82,-112,82)
+ text(g.inZone[0],-91,68,21,blue,'center',num)
+ text(info,0,67,touch?18:16,infoColor)
+ text(g.inZone[1],91,68,21,'#ff7767','center',num)
+ c.restore()
+ // Three compact squad rows, with the local player on top.
+ for(let i=0;i<3;i++){
+ let a=g.actors[i];if(!a)continue
+ let x=rosterX,y=rosterY+i*36,ink=i?'#55ccff':gold
+ box(x,y,193,31,'#09151ea1')
+ box(x,y,25,26,ink)
+ text(i+1,x+12.5,y+14,18,'#041822','center',num)
+ text(a.name,x+33,y+13,touch?18:16,a.dead?'#bdc4cc':white,'left')
+ box(x,y+27,193,4,'#0d2029e6')
+ box(x,y+27,193*clamp(a.hp/100),4,a.hp<32?red:i?'#e4f6ff':gold)
+ if(a.dead)text(Math.ceil(a.dead),x+184,y+14,16,gold,'right',num)
+ }
+ // Static wall map cached between frames; only the clipped transform rotates.
+ const radarY=portrait?rosterY:top+1
+ c.save();c.translate(W-radarRight-radarSize/2,radarY+radarSize/2);c.scale(radarSize/162,radarSize/162)
+ shape(c,0,0,80,'#07131cdc');shape(c,0,0,81,'#c7d6e794',true)
+ c.save();c.beginPath();c.arc(0,0,79,0,2*PI);c.clip()
+ let m=2.1
+ c.rotate(-p.yaw);c.translate(-p.x*m,-p.z*m)
+ c.drawImage(this.radarMap(),-27*m,-33*m,54*m,66*m)
+ shape(c,z.x*m,z.z*m,zonesize*m,cc+'44');shape(c,z.x*m,z.z*m,zonesize*m,cc,true)
+ for(let a of g.actors){
+ if(!a.id||a.dead||a.team&&!los[a.id])continue
+ shape(c,a.x*m,a.z*m,5.4,'#08121c');shape(c,a.x*m,a.z*m,4.45,colors[a.team])
+ }
+ c.restore()
+ path(c,'#fff2',0,0,-39,-52,39,-52)
+ path(c,white,0,-10,7,8,0,5,-7,8)
+ c.restore()
+ if(g.online){
+ let ping=Number.isFinite(g.ping)?Math.round(g.ping)+' ms':'— ms'
+ text(ping,W-radarRight-radarSize/2,radarY+radarSize+15,touch?18:14,g.ping>150?gold:'#9dffd8','center',num)
+ }
+ if(!p.dead&&g.aim<.6){
+ let hint=p.skid?'滑铲':p.y>=8.6?'屋顶':p.y>=4.2?'二楼':t<5?(p.faction?'赤巾团 · 匪方':'巡港队 · 警方'):''
+ if(!p.skid&&stairs.some(s=>Math.abs(p.x-s.x)<3&&Math.abs(p.z-s.start)<3.5&&Math.abs(p.y-s.lo)<1.25))hint=p.y>3?'沿黄梯登顶':'沿黄梯上楼'
+ if(hint){
+  let w=hint.length*19+35
+  path(c,'#081520bc',X-w/2,H-132,X+w/2,H-132,X+w/2-9,H-103,X-w/2+9,H-103)
+  text(hint,X,H-117,17,gold)
+ }
+ }
+ if(!compressed&&!touch)text(g.online?'ESC  菜单    /    TAB  战绩':'ESC  暂停    /    TAB  战绩',rosterX,rosterY+125,14,'#e7ecf1','left')
+ this.feed=this.feed.filter(k=>t-k.time<(touch?2.8:3.8)).slice(0,touch?2:3)
+ if(!portrait)for(let i=0;i<this.feed.length;i++){
+ let k=this.feed[i],x=rosterX,y=rosterY+(touch?130:160)+i*28
+ let a=k.a.name,b=k.t.name,size=touch?16:14
+ let w1=a.length*size,w2=b.length*size
+ box(x,y-12,81+w1+w2,24,'#06101999')
+ text(a,x+6,y,size,colors[k.a.team],'left')
+ text(k.w,x+40+w1,y+1,15,k.head?gold:'#d8dfe2','center',num)
+ text(b,x+75+w1,y,size,colors[k.t.team],'left')
+ }
+ if(p.dead){
+ box(0,0,W,H,'#06101c51')
+ text(this.killer?'被 '+this.killer.name+' 淘汰':'已被淘汰',X,Y-29,25)
+ text(Math.ceil(p.dead)+' 秒后重新部署',X,Y+18,20,gold)
+ }else{
+ const w=guns[p.weapon],low=p.mag<=max(1,Math.ceil(w.cap*.19))
+ // aiming and hit confirmation
+ if(g.aim<.88&&!p.reload){
+ c.save();c.translate(X,Y);let r=6+((p.move||0)*3+(g.kick||0)*9+min(9,w.spread*170))*(1-g.aim)
+ for(let j=0;j<4;j++){
+ c.rotate(PI/2);line(r,0,r+8,0,'#111a20cd',4.2);line(r,0,r+8,0,white,2)
+ }c.restore();shape(c,X,Y,1.85,white)
+ }else if(g.aim>=.88){shape(c,X,Y,5,'#fd310540');shape(c,X,Y,2.45,'#ff311b');shape(c,X,Y,1.1,'#ffe9c2')}
+ if(w.scope&&g.aim>.87){
+  box(X-28,Y-110,56,26,'#081622bb')
+  text(w.scope+'×',X,Y-96,20,'#fff4c3','center',num)
+ }
+ if(this.hit&&t-this.hit.time<.26){
+ let k=this.hit;c.save();c.translate(X,Y);c.rotate(PI/4)
+ for(let i=0;i<4;i++){c.rotate(PI/2);line(7,0,16,0,k.lethal?red:k.head?gold:white,2.5)}c.restore()
+ text(k.dmg,X+32,Y-21-35*(t-k.time),17,k.head?gold:white,'left',num)
+ }
+ if(this.kill&&t-this.kill.time<1.55){
+ let k=this.kill;box(X-151,Y+88,302,30,dark)
+ text((k.head?'精准淘汰  ':'淘汰  ')+k.t.name+(p.streak>1?'    '+p.streak+' 连击':''),X,Y+103,16,gold)
+ }else if(p.pass>0)text('出生保护',X,Y+98,touch?18:14,blue)
+ if(p.reload){text('换弹中',X,Y+53,touch?18:15);box(X-48,Y+69,96,4,dark);box(X-48,Y+69,96*clamp(1-p.reload/w.reload),4,gold)}
+ else if(low)text(touch?'弹量不足':'换弹  R',X,Y+59,touch?18:15,gold)
+ const y=H-max(bottomInset+8,touch?18:24)
+ c.save();c.translate(X,y)
+ // Single locked loadout above the health bar. Use the same silhouette as the menu.
+ box(-148,-72,296,46,'#08151fcb');box(-148,-72,296,2,gold)
+ let profile=this.profiles[p.weapon]
+ if(profile?.length){
+ c.save();c.translate(-138,-63);c.scale(.443,.443)
+ for(const a of profile){
+ if(a.fill!=='none'){c.fillStyle=a.fill==='currentColor'?white:'#152634';c.fill(a.d)}
+ if(a.stroke){c.strokeStyle=white;c.lineWidth=a.width;c.stroke(a.d)}
+ }
+ c.restore()
+ }else text(w.name,-85,-47,21,white,'center',num)
+ text(w.label,-22,-48,touch?18:16,white,'left')
+ text(p.mag,98,-46,32,low?gold:white,'right',num)
+ text('/ '+w.cap,104,-45,18,'#d2dce3','left',num)
+ box(-156,-22,312,23,'#06111ad4')
+ box(-150,-13,12,4,white);box(-146,-17,4,12,white)
+ text(Math.ceil(p.hp),-131,-9,18,white,'left',num)
+ box(-94,-16,241,11,'#b3d3e94a')
+ box(-94,-16,241*clamp(p.hp/100),11,p.hp<=32?red:'#e6f5ff')
+ for(let j=1;j<4;j++)box(-94+j*241/4,-16,1.3,11,'#07142199')
+ c.restore()
+ if(!touch&&!compressed&&t<9){
+ c.globalAlpha=clamp(9-t)
+ box(24,H-87,380,60,dark)
+ text('W 前进    A / D 横移    X 或 ↓ 后退    S 下蹲',214,H-69,15)
+ text('Shift 冲刺 + S 滑铲    空格 跳跃    R 换弹',214,H-43,15)
+ c.globalAlpha=1
+ }}
+ if(this.medal&&t-this.medal.time<2.46){
+ const {n,time}=this.medal,a=t-time,fade=clamp((2.46-a)*3.8)
+ const name=n===3?'势不可挡':n===5?'横扫全场':'烬港传奇'
+ const hot=n===3?'#53e5ff':n===5?'#ffba3d':'#ff684b'
+ c.save();c.globalAlpha=fade;c.translate(X,top+166)
+ const scale=(1+.41*Math.exp(-a*8)*cos(a*19))*(touch?1.07:1)
+ c.scale(scale,scale)
+ for(let dir of [-1,1]){
+  c.save();c.scale(dir,1)
+  for(let k=0;k<3;k++){
+   const u=36+k*4,v=15*k-19,w=134-k*23
+   path(c,'#09131fe6',u,v,w+12,v-23,w-10,v-1,u,v+14)
+   path(c,hot,u,v+2,w,v-17,w-14,v-5,u,v+9)
+  }
+  c.restore()
+ }
+ for(let i=0;i<14&&a<.8;i++){
+  const angle=i*2.4,r=48+a*(i%3*39+88)
+  line(r*cos(angle),r*sin(angle)*.62,(r+10)*cos(angle),(r+10)*sin(angle)*.62,'#fffad488',2)
+ }
+ for(let [r,col] of [[52,'#101d31'],[48,hot],[42,'#122434'],[37,'#213447']]){
+  const pts=[]
+  for(let i=0;i<6;i++)pts.push(r*sin(i*PI/3),-r*cos(i*PI/3))
+  path(c,col,...pts)
+ }
+ text(n,-1,-5,39,white,'center',num,900)
+ path(c,'#101928f5',-106,18,106,18,91,51,-91,51)
+ box(-78,49,156,2,hot)
+ text(n+' 杀  ·  '+name,0,34,20,hot)
+ c.restore()
+ }
+ if(tab){
+ c.save();c.translate(X,Y);if(compressed)c.scale(.87,.87)
+ box(-303,-196,606,392,'#06121bee')
+ for(let i=0;i<2;i++){
+ let y=-163+184*i
+ box(-285,y-16,570,34,i?'#a22c3277':'#146d9788')
+ text((i?'敌方　':'我方　')+percent(g.score[i]),-263,y,17,colors[i],'left')
+ ;['淘汰','阵亡','驻点时间'].forEach((str,j)=>text(str,-41+j*133,y,15))
+ for(let [j,a] of g.actors.filter(q=>q.team===i).entries()){
+ let y1=y+42+j*39
+ text(a.name,-263,y1,16,a.id?white:gold,'left')
+ ;[a.kills,a.deaths,fmt(a.occupy)].forEach((d,k)=>text(d,-41+k*133,y1,17,white,'center',num))
+ }}
+ c.restore()
+ }
+ }
+}

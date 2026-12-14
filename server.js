@@ -1,0 +1,210 @@
+import http from 'node:http'
+import os from 'node:os'
+import {brotliCompressSync, gzipSync} from 'node:zlib'
+import {readFileSync} from 'node:fs'
+import {join} from 'node:path'
+import {randomInt,randomBytes} from 'node:crypto'
+import {WebSocketServer} from 'ws'
+import {initCollision} from './map.js'
+import {Match} from './match.js'
+import {guns,names} from './weapons.js'
+initCollision()
+const page=readFileSync(join(__dirname,'..','烬港行动3v3.html'))
+const cloud=!!process.env.RENDER
+const br=brotliCompressSync(page,{params:{1:4}}),gz=gzipSync(page)
+const port=Number(process.env.ASHPORT_PORT||process.env.PORT||3217)
+const linkRank=n=>/^(WLAN|Wi-Fi|无线)/i.test(n)?0:/vmware|virtual|vEthernet/i.test(n)?3:/tailscale|zerotier/i.test(n)?2:1
+const addresses=cloud?[]:Object.entries(os.networkInterfaces()).sort(([a],[b])=>linkRank(a)-linkRank(b)).flatMap(([name,rows])=>rows||[]).filter(n=>n?.family==='IPv4'&&!n.internal&&/^(192\.168\.|10\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|172\.(1[6-9]|2\d|3[01])\.)/.test(n.address)).map(n=>'http://'+n.address+':'+port+'/')
+const httpd=http.createServer((req,res)=>{
+ res.setHeader('Cache-Control','no-cache')
+ res.setHeader('X-Content-Type-Options','nosniff')
+ res.setHeader('Referrer-Policy','no-referrer')
+ if(req.url==='/healthz'){res.setHeader('Content-Type','text/plain');return res.end('ok')}
+ if(req.url==='/manifest.webmanifest'){
+   res.setHeader('Content-Type','application/manifest+json')
+   return res.end(JSON.stringify({name:'烬港行动 · 3V3',short_name:'烬港行动',start_url:'/',display:'fullscreen',orientation:'landscape',background_color:'#0a1117',theme_color:'#0a1117'}))
+ }
+ if(req.url==='/favicon.ico'){res.writeHead(204);return res.end()}
+ if(['/', '/index.html'].includes(req.url.split('?')[0])){
+ res.setHeader('Content-Type','text/html; charset=utf-8')
+ res.setHeader('Vary','Accept-Encoding')
+ const alg=req.headers['accept-encoding']||''
+ let body=page
+ if(/\bbr\b/.test(alg)){res.setHeader('Content-Encoding','br');body=br}
+ else if(/\bgzip\b/.test(alg)){res.setHeader('Content-Encoding','gzip');body=gz}
+ res.setHeader('Content-Length',body.length);res.end(body)
+ }else if(!cloud&&req.url==='/lan'&&['127.0.0.1','::ffff:127.0.0.1','::1'].includes(req.socket.remoteAddress)){
+ res.setHeader('Content-Type','application/json');res.end(JSON.stringify(addresses))
+ }else{res.writeHead(404);res.end()}
+})
+const wss=new WebSocketServer({noServer:true,maxPayload:1024,perMessageDeflate:false})
+httpd.on('upgrade',(req,socket,head)=>{
+ let origin
+ try{origin=new URL(req.headers.origin)}catch{return socket.destroy()}
+ const same=origin.host===req.headers.host||cloud&&origin.hostname===process.env.RENDER_EXTERNAL_HOSTNAME
+ if(!['http:','https:'].includes(origin.protocol)||!same||req.url!=='/game'||wss.clients.size>=72)return socket.destroy()
+ socket.setNoDelay(true)
+ wss.handleUpgrade(req,socket,head,ws=>wss.emit('connection',ws,req))
+})
+const rooms=new Map(),send=(ws,msg)=>{if(ws?.readyState===1)ws.send(JSON.stringify(msg))}
+const person=(r,p)=>r.seats.indexOf(p),connected=r=>r.seats.filter(s=>s?.ws)
+const empty=()=>({x:0,z:0,fast:false,low:false,jump:false,aim:false,tap:false,fire:false,load:false})
+const reject=(ws,msg)=>{send(ws,{k:'error',msg});ws.close()}
+const seatInfo=s=>s?{nick:s.nick,gun:s.gun,bot:!s.ws}:null
+function lobby(r){
+ if(!r.host?.ws)r.host=connected(r)[0]
+ for(let p of connected(r))send(p.ws,{k:'lobby',code:r.code,me:person(r,p),token:p.token,host:person(r,r.host),slots:r.seats.map(seatInfo)})
+}
+function add(r,ws,info){
+ let pos=[0,3,1,4,2,5].find(i=>!r.seats[i])
+ if(pos==null)return reject(ws,'房间已满，最多 6 位玩家')
+ let nick=info.nick
+ while(r.seats.some(p=>p?.nick===nick))nick=(nick+1)%names.length
+ const p={ws,gun:info.gun,nick,token:randomBytes(16).toString('hex'),cmd:empty(),loaded:false}
+ r.seats[pos]=p;ws.room=r;ws.p=p
+ lobby(r)
+}
+function begin(r,p){
+ send(p.ws,{k:'begin',me:person(r,p),slots:r.seats.map(seatInfo),code:r.code,token:p.token})
+}
+function prepare(r){
+ const bag=names.map((_,i)=>i).filter(i=>!r.seats.some(q=>q?.nick===i))
+ for(let i=0;i<6;i++)if(!r.seats[i])r.seats[i]={nick:bag.splice(randomInt(bag.length),1)[0],gun:[0,3,2,0,3,2][i]}
+ r.phase='loading';r.deadline=performance.now()+15000;r.events=[]
+ let m=r.match=new Match((type,d)=>{
+ const E=r.events
+ switch(type){
+ case 'shot':E.push([0,d.a.id,pack(d.end.x),pack(d.end.y),pack(d.end.z),!!d.victim]);break
+ case 'damage':E.push([1,d.a.id,d.t.id,d.dmg,d.head]);break
+ case 'kill':E.push([2,d.a.id,d.t.id,d.head,d.a.kills]);break
+ case 'spawn':E.push([3,d.id]);break
+ }
+ })
+ m.start(0,1,0,r.seats);r.events=[]
+ for(let p of connected(r))begin(r,p)
+}
+function run(r,now){
+ r.phase='live';r.at=now;r.step=0
+ for(let p of connected(r))send(p.ws,{k:'live'})
+ publish(r)
+}
+const pack=v=>Math.round(v*100)
+function publish(r){
+ let m=r.match
+ let state=JSON.stringify([Math.round(m.time*1000),...m.score.map(t=>Math.round(t*1000)),...m.inZone,m.actors.map(a=>[
+ pack(a.x),pack(a.y),pack(a.z),Math.round(a.yaw*1000),Math.round(a.pitch*1000),pack(a.eye),Math.ceil(a.hp),pack(a.dead),a.mag,pack(a.reload),pack(a.move),pack(a.pass),a.kills,a.deaths,Math.floor(a.occupy),a.streak,pack(a.vy),+!!r.seats[a.id].ws,pack(a.skid),a.skid>0?Math.round(a.heading*1000):0]),r.events,m.done])
+ r.events=[]
+ for(let p of connected(r))if(p.loaded&&p.ws.readyState===1&&(p.ws.bufferedAmount<16384||m.done))p.ws.send(state)
+ if(m.done){
+ r.phase='end';rooms.delete(r.code)
+ for(let p of connected(r)){p.ws.room=null;p.ws.close(1000)}
+ }
+}
+function handle(ws,o){
+ if(!o||typeof o!=='object')return
+ if(o.k==='ping'&&Number.isFinite(o.t)){send(ws,{k:'pong',t:o.t});return}
+ let r=ws.room,p=ws.p
+ if(!r){
+ if(o.k!=='join'||!Number.isInteger(o.gun)||!guns[o.gun]||!Number.isInteger(o.nick)||!names[o.nick])return reject(ws,'请重新选择武器和昵称')
+ if(o.code){
+ if(typeof o.code!=='string'||!/^\d{6}$/.test(o.code))return reject(ws,'请输入 6 位房间号')
+ r=rooms.get(o.code)
+ if(!r)return reject(ws,'找不到房间，请确认房间号或重新邀请')
+ let old=o.token&&r.seats.find(a=>a?.token&&a.token===o.token)
+ if(old&&!old.ws){ws.room=r;ws.p=old;old.ws=ws;old.cmd=empty();old.loaded=false;begin(r,old);return}
+ if(r.phase!=='lobby')return reject(ws,'此房间已经开局')
+ }else{
+ if(rooms.size>=12)return reject(ws,'房间已满，请稍后再试')
+ let code;do{code=String(randomInt(100000,1000000))}while(rooms.has(code))
+ r={code,seats:Array(6).fill(null),phase:'lobby'}
+ rooms.set(code,r)
+ }
+ return add(r,ws,o)
+ }
+ if(r.phase==='lobby'){
+ if(o.k==='run'&&r.host===p)prepare(r)
+ else if(o.k==='side'){
+ let i=person(r,p),j=r.seats.findIndex((q,b)=>!q&&(i<3)!==(b<3))
+ if(j>=0){r.seats[i]=null;r.seats[j]=p;lobby(r)}
+ else send(ws,{k:'note',msg:'另一队没有空位'})
+ }else if(o.k==='gun'&&Number.isInteger(o.gun)&&guns[o.gun]){p.gun=o.gun;lobby(r)}
+ return
+ }
+ if(o.k==='loaded'){
+ if(p.loaded)return
+ p.loaded=true
+ if(r.phase==='live'){send(ws,{k:'live'});publish(r)}
+ return
+ }
+ if(r.phase!=='live'||!p.loaded||!Array.isArray(o)||o.length!==5||!o.every(Number.isFinite))return
+ const [x,z,yaw,pitch,b]=o
+ if(Math.abs(x)>1.02||Math.abs(z)>1.02||Math.abs(yaw)>1e5||Math.abs(pitch)>1.5)return
+ const a=r.match.actors[person(r,p)]
+ if(a.dead)return
+ a.yaw=yaw;a.pitch=pitch;p.last=performance.now()
+ let c=p.cmd;c.x=x;c.z=z;c.fast=!!(b&1);c.low=!!(b&2);c.aim=!!(b&4);c.fire=!!(b&8)
+ c.duckTap||=!!(b&128);c.jump||=!!(b&16);c.load||=!!(b&32);c.tap||=!!(b&64)
+}
+wss.on('connection',ws=>{
+ ws.active=true;ws.start=performance.now();ws.count=0
+ ws.on('error',()=>ws.terminate())
+ ws.on('pong',()=>{ws.active=true})
+ ws.on('message',(raw,binary)=>{
+ if(binary)return ws.close()
+ const now=performance.now()
+ if(now-ws.start>1000){ws.start=now;ws.count=0}
+ if(++ws.count>160)return ws.close()
+ let o;try{o=JSON.parse(raw.toString())}catch{return ws.close()}
+ handle(ws,o)
+ })
+ ws.on('close',()=>{
+ const r=ws.room,p=ws.p;if(!r||!p||p.ws!==ws)return
+ p.ws=null;p.cmd=empty()
+ if(r.phase==='lobby')r.seats[person(r,p)]=null
+ if(!connected(r).length){if(r.phase==='lobby')rooms.delete(r.code);else r.emptySince=performance.now()}
+ else if(r.phase==='lobby')lobby(r)
+ })
+})
+const tick=1000/60
+setInterval(()=>{
+ const now=performance.now()
+ for(let r of rooms.values()){
+ if(r.phase==='lobby')continue
+ let players=connected(r)
+ if(!players.length&&now-r.emptySince>12000){rooms.delete(r.code);continue}
+ if(r.phase==='loading'){
+ if(now>=r.deadline||players.length&&players.every(p=>p.loaded))run(r,now)
+ continue
+ }
+ if(now-r.at>250)r.at=now-250
+ while(r.phase==='live'&&now-r.at>=tick){
+ r.at+=tick;r.step++
+ let inputs=r.seats.map((p,i)=>{
+ if(!p.loaded||!p.ws)return null
+ if(r.match.actors[i].dead||now-(p.last||0)>400)p.cmd=empty()
+ return p.cmd
+ })
+ r.match.update(1/60,null,inputs)
+ for(let c of inputs)if(c)c.jump=c.load=c.tap=c.duckTap=false
+ if(!(r.step%2)||r.match.done)publish(r)
+ }
+ }
+},5).unref()
+setInterval(()=>{
+ for(let ws of wss.clients){
+ if(!ws.active||!ws.room){ws.terminate();continue}
+ ws.active=false;ws.ping()
+ }
+},6000).unref()
+httpd.on('error',e=>{console.error(e.code==='EADDRINUSE'?'端口已使用，请检查是否已经启动了联机窗口。':e.message);process.exitCode=1})
+httpd.listen(port,process.env.ASHPORT_BIND||'0.0.0.0',()=>{
+ if(cloud){console.log('Ashport 3v3 listening on port '+port);return}
+ console.log('烬港行动 · 3v3    房主打开 http://127.0.0.1:'+port+'/')
+ console.log('同一网络的手机 / 电脑可用以下地址，或扫描房间二维码：')
+ for(let a of addresses)console.log('   '+a)
+ console.log('对战期间请保持此窗口开启。关闭窗口或按 Ctrl+C 即可停止服务。')
+ if(process.argv.includes('--open')&&process.platform==='win32'){
+ require('node:child_process').spawn('explorer.exe',['http://127.0.0.1:'+port+'/#online'],{detached:true,stdio:'ignore',windowsHide:true}).unref()
+ }
+})
+
