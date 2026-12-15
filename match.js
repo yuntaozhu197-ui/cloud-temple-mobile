@@ -39,26 +39,38 @@ function plan(nav,a,x,z){
  list.push({x:xOf(target),z:zOf(target)})
  return list
 }
+// Preserve wall iteration order. Only colliders within reach of this cell
+// can constrain a normal movement step, even on stairs.
 const radius=.373
+const sectors=new Map()
+function nearby(x,z){
+ const i=Math.floor(x/4),j=Math.floor(z/4),key=64*j+i
+ let list=sectors.get(key)
+ if(!list){
+  list=walls.filter(o=>o.l<4*i+5&&o.r>4*i-1&&o.f<4*j+5&&o.b>4*j-1)
+  sectors.set(key,list)
+ }
+ return list
+}
 const touches=(a,o)=>a.x>o.l-radius&&a.x<o.r+radius&&a.z>o.f-radius&&a.z<o.b+radius
 function slide(a,dx,dz){
  const r=radius,step=a.vy<=0?.242:.035
  const blocked=o=>o.y<a.y+1.82&&o.h>a.y+(o.step?step:.035)&&touches(a,o)
  if(dx){
  a.x=clamp(a.x+dx,.5-halfWidth,halfWidth-.5)
- for(let o of walls)if(blocked(o))a.x=dx>0?o.l-r:o.r+r
+ for(let o of nearby(a.x,a.z))if(blocked(o))a.x=dx>0?o.l-r:o.r+r
  }
  if(dz){
  a.z=clamp(a.z+dz,.5-halfDepth,halfDepth-.5)
- for(let o of walls)if(blocked(o))a.z=dz>0?o.f-r:o.b+r
+ for(let o of nearby(a.x,a.z))if(blocked(o))a.z=dz>0?o.f-r:o.b+r
  }
  // Step up as soon as the leading foot reaches a tread. This also keeps
  // corrections from the authoritative server on the same floor.
- if(a.vy<=0)for(let o of walls)if(o.step&&o.h>a.y&&o.h<=a.y+step&&touches(a,o)){a.y=o.h;a.vy=0}
+ if(a.vy<=0)for(let o of nearby(a.x,a.z))if(o.step&&o.h>a.y&&o.h<=a.y+step&&touches(a,o)){a.y=o.h;a.vy=0}
 }
 function vertical(a,dt,jump){
  let floor=0,ceiling=Infinity,step=false
- for(let o of walls)if(touches(a,o)){
+ for(let o of nearby(a.x,a.z))if(touches(a,o)){
   if(o.h<=a.y+.035&&o.h>floor){floor=o.h;step=o.step}
   if(o.y>=a.y+1.82)ceiling=min(ceiling,o.y-1.82)
  }
@@ -66,32 +78,6 @@ function vertical(a,dt,jump){
  a.vy-=21*dt;a.y+=a.vy*dt
  if(a.y>ceiling){a.y=ceiling;a.vy=0}
  if(a.y<=floor){a.y=floor;a.vy=jump?7.38:0}
-}
-function pullUp(a,dt){
- const h=a.hang
- h.u=min(1,h.u+dt/.26)
- const lift=clamp(h.u*1.64),push=clamp((h.u-.55)/.45)
- a.x=h.x+h.dx*push;a.z=h.z+h.dz*push
- a.y=h.y+(h.top-h.y)*(1-(1-lift)**2)+.054*sin(PI*h.u)
- a.vy=0;a.move=0;a.gait=0
- if(h.u===1){a.y=h.top;a.hang=null;a.leap=0}
-}
-function mantle(a,xx,zz){
- const speed=hypot(xx,zz)
- if(a.leap<=0||a.vy>=0||speed<1||a.skid||a.prone)return false
- const dx=xx/speed,dz=zz/speed
- let best
- for(const o of walls){
-  const gap=o.h-a.y
-  if(o.step||gap<.045||gap>1.42||o.w<.72||o.d<.72||o.h>10.1)continue
-  const x=clamp(a.x,o.l+.32,o.r-.32),z=clamp(a.z,o.f+.32,o.b-.32),sx=x-a.x,sz=z-a.z
-  const d=hypot(sx,sz)
-  if(d>1.48||sx*dx+sz*dz<d*.75||best&&d>=best.d)continue
-  if(walls.some(w=>w.h>o.h+.016&&w.y<o.h+1.94&&(touches({x,z},w)||touches(a,w)||touches({x:a.x+sx*.5,z:a.z+sz*.5},w))))continue
-  best={x:a.x,y:a.y,z:a.z,top:o.h,dx:sx,dz:sz,u:0,d}
- }
- if(best){a.hang=best;return true}
- return false
 }
 export function canSee(a,b,clouds=[]){
  if(obscured(a,b,clouds))return false
@@ -113,19 +99,17 @@ export class Match{
  return {name:names[slot?.nick??n],id,slot:id,skin:skinId(slot?.skin??(id?others[id-1]:skin)),team:+(id>=TEAM),faction:+(id>=TEAM),nemesis:-1,kills:0,deaths:0,occupy:0,streak:0,weapon:slot?.gun??(id?preset[id]:weapon)}
  })
  this.me=this.actors[0];this.actors.forEach(a=>this.spawn(a))
- this.index=0;this.point=points[0];this.owner=-1;this.capture=0;this.inZone=[0,0];this.contested=false
+ this.point=points[0];this.owner=-1;this.inZone=[0,0];this.contested=false
  this.event('zone',this.point)
  }
  get aim(){return this.me?.aim||0}
  get kick(){return this.me?.kick||0}
- get sprint(){return !!this.me?.sprint}
- get switching(){return 0}
  spawn(a){
  const side=a.team?-1:1,j=a.id%TEAM
- Object.assign(a,{x:[0,-2.64,2.78,-5.5,5.5][j]*side,z:(j===0?29.6:j>=3?29:25.6+rd())*side,y:0,vy:0,eye:1.59,hp:100,dead:0,pass:1.9,
+ Object.assign(a,{x:[0,-2.64,2.78,-5.5][j]*side,z:(j===0?29.6:j>=3?29:25.6+rd())*side,y:0,vy:0,eye:1.59,hp:100,dead:0,pass:1.9,
  last:0,yaw:a.team?PI:0,pitch:0,move:0,gait:0,cool:.29,mag:guns[a.weapon].cap,reload:0,aim:0,kick:0,sprint:false,skid:0,skidCD:0,heading:0,wasLow:false,
- prone:false,standLock:false,hang:null,leap:0,frag:1,smoke:1,throwCD:0,
- role:'',station:0,route:null,cover:0,hold:0,sense:.2,attack:null,delay:.36,way:[],wait:0,phase:rd()*6,stuck:0,step:0,strafe:rd()>.5?1:-1})
+ prone:false,standLock:false,frag:1,smoke:1,throwCD:0,
+ role:'',route:null,hold:0,sense:.2,attack:null,delay:.36,way:[],wait:0,phase:rd()*6,stuck:0,step:0,strafe:rd()>.5?1:-1})
  this.event('spawn',a)
  }
  load(a=this.me){
@@ -145,7 +129,7 @@ export class Match{
  let w=guns[a.weapon]
  a.mag--;a.cool+=w.gap;a.pass=0
  let x=a.x,y=a.y+a.eye,z=a.z
- let src=V(x,y,z),main,rounds=w.pellets||1
+ let src=V(x,y,z),main
  if(!target){
  let yaw=a.yaw,pitch=a.pitch
  main=V(sin(yaw)*cos(pitch),sin(pitch),-cos(yaw)*cos(pitch))
@@ -162,14 +146,13 @@ export class Match{
   this.event('shot',{a,src,end:src.clone().addScaledVector(main,1.2),dir:main})
   return
  }
- let hits=new Map(),frame
+ let frame
  if(seen!=null&&!target&&!visualOnly&&this.past.length){
   const stamp=clamp(seen,this.time-.32,this.time)
   frame=this.past.reduce((prev,v)=>abs(v.time-stamp)<abs(prev.time-stamp)?v:prev)
  }
- for(let i=0;i<rounds;i++){
- const s=w.spread*(1-(rounds>1?.17:.96)*a.aim)*(1+a.move*.55+(a.vy!==0?1.5:0))
- const angle=rd()*6.28,dr=rounds>1?s*Math.sqrt(i/rounds):rd()*s
+ const s=w.spread*(1-.96*a.aim)*(1+a.move*.55+(a.vy!==0?1.5:0))
+ const angle=rd()*6.28,dr=rd()*s
  let dir=main.clone();dir.x+=cos(angle)*dr*main.z;dir.z-=cos(angle)*dr*main.x;dir.y+=sin(angle)*dr;dir.normalize()
  let length=trace(x,y,z,dir.x,dir.y,dir.z,82),victim,head=false
  for(let t of this.actors){
@@ -185,25 +168,23 @@ export class Match{
  if(h<0||h>pose.eye+.38||h>pose.eye+.015&&dd>.26**2)continue
  length=enter;victim=t;head=h>=pose.eye-.008
  }
- if(!i)this.event('shot',{a,end:dir.clone().multiplyScalar(length).add(src),dir,src,victim})
+ this.event('shot',{a,end:dir.clone().multiplyScalar(length).add(src),dir,src,victim})
  if(visualOnly)return
  if(victim&&victim.pass<=0){
- let dmg=w.dmg*(length<=w.range?1:max(rounds>1?.19:.63,1-(length-w.range)*(rounds>1?.065:.019)))
+ let dmg=w.dmg*(length<=w.range?1:max(.63,1-(length-w.range)*.019))
  if(target)dmg*=this.online?.55:a.team?[.38,.55,.77][this.level]:.57
- let h=hits.get(victim)||[0,false];h[0]+=Math.round(dmg*(head?1.65:1));h[1]||=head;hits.set(victim,h)
+ this.damage(a,victim,Math.round(dmg*(head?1.65:1)),head)
  }
- }
- for(let [t,[dmg,head]] of hits)this.damage(a,t,dmg,head)
  }
  damage(a,t,dmg,head,cause=0){
  if(t.dead||dmg<=0)return
  t.hp=max(0,t.hp-dmg);t.last=0
  if(!t.hp){
- t.dead=3;t.deaths++;a.kills++;a.streak++;t.streak=0;t.move=0;t.reload=0
+ t.dead=3;t.deaths++;a.kills++;if(!a.dead)a.streak++;t.streak=0;t.move=0;t.reload=0
  const revenge=a.nemesis===t.id
  if(revenge)a.nemesis=-1
  t.nemesis=a.id
- this.event('kill',{a,t,head,revenge,cause})
+ this.event('kill',{a,t,head,revenge,cause,streak:a.streak})
  }
  this.event('damage',{a,t,dmg,head})
  
@@ -211,7 +192,6 @@ export class Match{
  human(a,c,dt,visualOnly=false){
  let vel=hypot(c.x,c.z),dr=max(1,vel)
  a.kick*=Math.exp(-dt*16)
- if(a.hang){pullUp(a,dt);return}
  if(!c.low&&!a.skid)a.standLock=false
  a.prone=!!c.prone&&!a.skid&&a.vy===0&&!c.jump
  let zoom=!!c.aim&&!a.reload
@@ -239,10 +219,7 @@ export class Match{
  slide(a,xx*dt,zz*dt)
  const travel=hypot(x-a.x,z-a.z)/max(dt,.00001)
  a.gait+=(travel/5.3-a.gait)*(1-Math.exp(-18*dt))
- const oldVy=a.vy
  vertical(a,dt,c.jump&&!a.skid&&!a.prone)
- a.leap=a.vy===0?0:oldVy===0&&a.vy>0?.99:max(0,a.leap-dt)
- if(mantle(a,xx,zz)){this.event('climb',a);return}
  a.eye+=((a.skid?.73:a.prone?.48:low?.91:1.59)-a.eye)*(1-Math.exp(-19*dt))
  a.move+=(min(1,vel)*speed/5.3-a.move)*(1-Math.exp(-dt*14))
  if(c.load)this.load(a)
@@ -250,7 +227,7 @@ export class Match{
  if(!a.mag&&a.cool<=0)this.load(a)
  }
  bot(a,dt){moveBot(this,a,dt,plan,slide,vertical,canSee)}
- adjust(a,x,z){if(!a.hang)slide(a,x,z)}
+ adjust(a,x,z){slide(a,x,z)}
  progress(a,dt){
  a.throwCD=max(0,a.throwCD-dt);a.cool=max(-dt*.7,a.cool-dt);a.last+=dt;a.pass=max(0,a.pass-dt)
  if(a.last>4.3)a.hp=min(100,a.hp+dt*19)

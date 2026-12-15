@@ -47,7 +47,7 @@ export class Net{
  this.ws?.close()
  }
  prepare(o,g){
- if(o.slots.length!==COUNT){this.close();this.receive({k:'error',msg:'请刷新页面，更新到 5V5 版本'});return}
+ if(o.slots.length!==COUNT){this.close();this.receive({k:'error',msg:'请刷新页面，更新到 4V4 版本'});return}
  let ids=Array.from({length:TEAM},(_,i)=>i),own=o.me<TEAM?0:TEAM,other=TEAM-own
  this.order=[o.me,...ids.map(i=>i+own).filter(i=>i!==o.me),...ids.map(i=>i+other)]
  this.flip=own===TEAM
@@ -73,11 +73,11 @@ export class Net{
  a.nemesis=this.order.indexOf(v[24])
  const state=v[21]|0
  if(a!==p||respawn||this.fresh||now-(this.lastItem||-2000)>min(1100,this.ping+110)||v[20]>=this.lastItem){a.frag=(state>>1)&1;a.smoke=(state>>2)&1}
- if(a!==p){a.prone=!!(state&1);a.climbing=!!(state&8);a.aim=v[22]/100;a.kick=v[23]/100}
+ if(a!==p){a.prone=!!(state&1);a.aim=v[22]/100;a.kick=v[23]/100}
  a.hp=v[6];a.dead=v[7]/100;a.pass=v[11]/100;a.kills=v[12];a.deaths=v[13];a.occupy=v[14];a.streak=v[15];a.bot=!v[17]
  if(this.fresh||respawn){
  a.x=v[0]/100;a.z=v[2]/100;a.y=v[1]/100;a.yaw=v[3]/1000;a.pitch=v[4]/1000;a.vy=v[16]/100
- a.eye=v[5]/100;a.skid=v[18]/100;a.heading=v[19]/1000;a.cool=0;a.step=0;a.move=0;a.gait=0;a.prone=!!(state&1);a.leap=a.throwCD=0;a.hang=null;a.standLock=false;a.wasLow=false
+ a.eye=v[5]/100;a.skid=v[18]/100;a.heading=v[19]/1000;a.cool=0;a.step=0;a.move=0;a.gait=0;a.prone=!!(state&1);a.throwCD=0;a.standLock=false;a.wasLow=false
  if(a===p){this.history.length=0;this.errX=this.errZ=0;this.lastFire=-10000;this.justLoaded=0;a.aim=0;a.kick=0}
  }
  if(a===p){
@@ -92,9 +92,7 @@ export class Net{
  }
  this.errX=v[0]/100+offX-p.x;this.errZ=v[2]/100+offZ-p.z
  let dy=v[1]/100+offY-p.y
- if(a.dead)a.hang=null
- if(a.hang){this.errX=this.errZ=this.yDrift=0}
- else if(a.dead||hypot(this.errX,this.errZ)>3.15){
+ if(a.dead||hypot(this.errX,this.errZ)>3.15){
   a.x=v[0]/100;a.z=v[2]/100;a.y=v[1]/100;a.vy=v[16]/100
   this.history.length=0;this.errX=this.errZ=this.yDrift=0
  }else if(Math.abs(dy)>.63){
@@ -122,7 +120,7 @@ export class Net{
  g.event('shot',{a,end,src,dir:end.clone().sub(src).normalize(),victim:m})
  }
  if(type===1)g.event('damage',{a,t:this.id(j),dmg:k,head:l})
- if(type===2)g.event('kill',{a,t:this.id(j),head:k,count:l,revenge:!!m,cause:extra})
+ if(type===2)g.event('kill',{a,t:this.id(j),head:k,streak:l,revenge:!!m,cause:extra})
  if(type===3)g.event('spawn',a)
  if(type===4)g.event('puff',{a,x:j/100,y:k/100,z:l/100,kind:m})
  }

@@ -36,12 +36,12 @@ function setup(weapon=0,bots=false,difficulty=1){
   const game=new Match(()=>{})
   game.start(weapon,difficulty)
   if(!bots)game.bot=()=>{}
-  assert.equal(game.actors.length,10)
+  assert.equal(game.actors.length,8)
   assert.equal(new Set(game.actors.map(a=>a.skin)).size,6)
-  assert.equal(new Set(game.actors.map(a=>a.name)).size,10)
+  assert.equal(new Set(game.actors.map(a=>a.name)).size,8)
   assert(game.actors.every(a=>names.includes(a.name)))
-  assert.equal(game.actors.filter(a=>a.team===0).length,5)
-  assert.equal(game.actors.filter(a=>a.team===1).length,5)
+  assert.equal(game.actors.filter(a=>a.team===0).length,4)
+  assert.equal(game.actors.filter(a=>a.team===1).length,4)
   assert.equal(game.me,game.actors[0])
   assert.equal(game.me.team,0)
   assert.equal(game.left,180)
@@ -112,9 +112,9 @@ for(const team of [0,1]){
   assert.equal(game.time,48)
   verifyStopped(game)
 }
-console.log('PASS: map, 5v5, single point, instant/contested/empty time, 45 s for both teams, 180 s cutoff')
-assert.equal(guns.length,7)
-assert.deepEqual(new Set(guns.map(gun=>gun.label)),new Set(['突击步枪','狙击枪','射手步枪','冲锋枪','霰弹枪','轻机枪','火箭筒']))
+console.log('PASS: map, 4v4, single point, instant/contested/empty time, 45 s for both teams, 180 s cutoff')
+assert.equal(guns.length,6)
+assert.deepEqual(new Set(guns.map(gun=>gun.label)),new Set(['突击步枪','狙击枪','射手步枪','冲锋枪','轻机枪','火箭筒']))
 for(const [index,weapon] of guns.entries()){
   const game=setup(index)
   assert.notEqual(typeof game.switchGun,'function')
@@ -239,25 +239,32 @@ console.log('PASS both side roads, four factory passages, side entrances and bou
  advance(g,22,{...idle,prone:true});assert(p.prone&&p.eye<.51)
  advance(g,22);assert(!p.prone&&p.eye>1.55)
 }
-for(const sx of [-1,1])for(const sz of [-1,1])for(const dt of [1/60,1/90]){
- const g=setup(),p=g.me
- Object.assign(p,{x:4.23*sx,y:8.62,z:9.05*sz,yaw:-sx*Math.PI/2})
- let climbed=false
- for(let j=0;j*dt<1.2;j++){
-  g.human(p,{...idle,z:1,fast:true,jump:!j},dt)
-  if(p.hang)climbed=true
- }
- assert(climbed&&p.x*sx<-3&&Math.abs(p.y-8.62)<.01&&!p.hang)
-}
 {
  const g=setup(),p=g.me
  Object.assign(p,{x:4.23,y:8.62,z:9.05,yaw:-Math.PI/2})
  advance(g,hz,{...idle,z:1,fast:true})
- assert(p.y<6&&!p.hang,'walking off the edge should not trigger a climb')
+ assert(p.y<6)
 }
-console.log('PASS slide latch, prone/stand, four crossings at two update rates, fall without leap')
+console.log('PASS automatic stand, prone, removed roof deck')
+for(const kind of ['comet','frag']){
+ const g=setup(),t=g.actors[4],other=g.actors[5]
+ place(t,20);place(other,15)
+ g.items.push({kind,id:1,owner:0,x:0,y:1.86,z:20.62,vx:0,vy:0,vz:-24,life:1})
+ advance(g,1)
+ assert(t.dead>0&&other.hp<100&&g.items.length===0)
+}
 {
- const g=setup(6),p=g.me,t=g.actors[5],friend=g.actors[2]
+ const g=setup(),p=g.me,t=g.actors[4],streaks=[]
+ g.event=(k,d)=>{if(k==='kill'&&d.a===p)streaks.push(d.streak)}
+ const kill=()=>{g.spawn(t);g.damage(p,t,100,false)}
+ kill();kill();g.spawn(t);g.damage(t,p,100,false)
+ assert.equal(p.streak,0);kill();assert.equal(p.streak,0)
+ g.spawn(p);for(let n=0;n<10;n++)kill()
+ assert.deepEqual(streaks,[1,2,0,1,2,3,4,5,6,7,8,9,10]);assert.equal(p.kills,13)
+}
+console.log('PASS direct contacts, expanded area, life-based streak, posthumous elimination')
+{
+ const g=setup(5),p=g.me,t=g.actors[5],friend=g.actors[2]
  Object.assign(t,{x:0,z:22,pass:0});Object.assign(friend,{x:.17,z:22,pass:0})
  advance(g,32)
  advance(g,1,{...idle,tap:true})

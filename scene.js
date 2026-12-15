@@ -27,8 +27,7 @@ export class Field {
  this.viewmodel.add(new T.HemisphereLight(0xe0edff,0xbab1a0,1.9))
  let light=new T.DirectionalLight(0xffe1bd,2.8);light.position.set(2,3,-1);this.viewmodel.add(light)
  let rim=new T.DirectionalLight(0xc4dfff,1.24);rim.position.set(-3,1,2);this.viewmodel.add(rim)
- this.view=guns.map((_,i)=>viewWeapon(i,this.mat))
- for(let v of this.view)this.viewmodel.add(v.root)
+ this.view=[]
  let flashLamp=this.flashLamp=new T.PointLight(0xffaa33,0,1.9);this.viewmodel.add(flashLamp)
  this.fx=[]
  this.pools={spray:[],trail:[],chip:[]}
@@ -84,7 +83,7 @@ export class Field {
  let player=a.id===0,s=vector(src)
  end=vector(end);dir=dir?vector(dir):end.clone().sub(s).normalize()
  if(player){
- let flash=this.view[a.weapon||0].flash;flash.visible=true;flash.rotation.z=rand()*6.28
+ const flash=this.view[a.weapon]?.flash;if(flash)flash.rotation.z=rand()*6.28
  s.add(V(.145*(1-(this.match.aim||0)),-.191,-.62).applyQuaternion(this.camera.quaternion))
  }else{
  this.cast[a.slot].flash=.13
@@ -92,7 +91,7 @@ export class Field {
  let f=this.effect('spray');f.scale.setScalar(.92);this.add(f,s,.072)
  }
  let d=s.distanceTo(end)
- if(a.weapon===6)return
+ if(a.weapon===5)return
  if(d>1.25){
  let l=min(d*.46,R(.53,2.4)),t=this.effect('trail')
  this.add(t,s.clone().lerp(end,player?.54:R(.26,.72)),.046);t.scale.z=l;t.lookAt(end)
@@ -111,13 +110,16 @@ export class Field {
  if(this.viewer!==p.id){
   this.viewer=p.id;this.active=-1
   for(const h of this.cast)if(h)h.x=null
-  const s=crew[p.skin]
-  for(const v of this.view){v.sleeve.color.set(s.coat);v.cuff.color.set(s.trim)}
+
  }
  this.toss=max(0,this.toss-dt)
- const tuck=replay?0:p.hang?1:sin(PI*this.toss/.42)
- const weapon=guns[p.weapon]?p.weapon:0,w=guns[weapon],v=this.view[weapon],mesh=v.root
+ const tuck=replay?0:sin(PI*this.toss/.42)
+ const weapon=p.weapon,w=guns[weapon]
+ let v=this.view[weapon]
+ if(!v){v=this.view[weapon]=viewWeapon(weapon,this.mat);this.viewmodel.add(v.root)}
+ const mesh=v.root
  if(weapon!==this.active||tm<this.lastTime){
+ const s=crew[p.skin];v.sleeve.color.set(s.coat);v.cuff.color.set(s.trim)
  this.active=weapon;this.sway=0
  this.view.forEach((variant,i)=>{variant.root.visible=i===weapon;variant.flash.visible=false})
  }

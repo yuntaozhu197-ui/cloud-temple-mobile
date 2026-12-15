@@ -50,7 +50,7 @@ export class HUD{
  if(type==='medal')this.medal={n:d,time:t}
  if(type==='kill'){
  if(d.revenge&&d.a===g.me)this.revenge={time:t,name:d.t.name}
- this.feed.unshift({...d,time:t,w:d.cause===1?'手榴弹':d.cause===2||d.a.weapon===6?'彗星':guns[d.a.weapon]?.name||'›'})
+ this.feed.unshift({...d,time:t,w:d.cause===1?'手榴弹':d.cause===2||d.a.weapon===5?'彗星':guns[d.a.weapon]?.name||'›'})
  if(d.a.id===g.me.id)this.kill={...d,time:t}
  if(d.t.id===g.me.id)this.killer=d.a
  }
@@ -225,9 +225,9 @@ export class HUD{
  text(ping,W-radarRight-radarSize/2,radarY+radarSize+15,touch?18:14,g.ping>150?gold:'#9dffd8','center',num)
  }
  if(!p.dead&&g.aim<.6){
- let hint=p.hang?'攀爬中':p.skid?'滑铲':p.prone?'趴下':p.y>=8.6?(abs(p.x)<6.8&&abs(abs(p.z)-9)<1.95?'冲刺跳跃 · 自动攀爬':'屋顶'):p.y>=4.2?'二楼':t<5?sides[p.faction]:''
- if(!p.skid&&!p.prone&&!p.hang&&abs(p.x)>25.8&&p.y<3)hint=sideLanes[p.x>0?1:0].name
- if(!p.skid&&!p.prone&&!p.hang&&stairs.some(s=>Math.abs(p.x-s.x)<3&&Math.abs(p.z-s.start)<3.5&&Math.abs(p.y-s.lo)<1.25))hint=p.y>3?'沿黄梯登顶':'沿黄梯上楼'
+ let hint=p.skid?'滑铲':p.prone?'趴下':p.y>=8.6?'屋顶':p.y>=4.2?'二楼':t<5?sides[p.faction]:''
+ if(!p.skid&&!p.prone&&abs(p.x)>25.8&&p.y<3)hint=sideLanes[p.x>0?1:0].name
+ if(!p.skid&&!p.prone&&stairs.some(s=>Math.abs(p.x-s.x)<3&&Math.abs(p.z-s.start)<3.5&&Math.abs(p.y-s.lo)<1.25))hint=p.y>3?'沿黄梯登顶':'沿黄梯上楼'
  if(hint){
   let w=hint.length*19+35
   path(c,'#081520bc',X-w/2,H-132,X+w/2,H-132,X+w/2-9,H-103,X-w/2+9,H-103)
@@ -350,14 +350,14 @@ export class HUD{
  text(n,-1,-5,39,white,'center',num,900)
  path(c,'#101928f5',-106,18,106,18,91,51,-91,51)
  box(-78,49,156,2,hot)
- text(n+' 杀  ·  '+name,0,34,20,hot)
+ text(n+' 连杀  ·  '+name,0,34,20,hot)
  c.restore()
  }
  if(tab){
  c.save();c.translate(X,Y);if(compressed)c.scale(.87,.87)
- box(-303,-245,606,490,'#06121bee')
+ box(-303,-208,606,416,'#06121bee')
  for(let i=0;i<2;i++){
- let y=-214+242*i
+ let y=-177+205*i
  box(-285,y-16,570,34,i?'#a22c3277':'#146d9788')
  text(sides[i]+(i===p.faction?' · 我方  ':'  ')+percent(g.score[i^p.faction]),-263,y,17,colors[i],'left')
  ;['淘汰','阵亡','驻点时间'].forEach((str,j)=>text(str,-41+j*133,y,15))

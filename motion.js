@@ -33,7 +33,7 @@ export function pose(h,a,dt,t,previewSpeed){
  const dx=first?0:a.x-h.x,dz=first?0:a.z-h.z
  if(first){
   h.cycle=a.slot*.127;h.velocity=0;h.fx=h.fz=0;h.turn=0;h.legAngle=0
-  h.yaw=yaw;h.air=h.crouch=h.slide=h.prone=h.climb=0;h.deaths=a.deaths
+  h.yaw=yaw;h.air=h.crouch=h.slide=h.prone=0;h.deaths=a.deaths
  }
  h.x=a.x;h.z=a.z
  // Sample displacement, including lateral movement, instead of marching in
@@ -49,7 +49,6 @@ export function pose(h,a,dt,t,previewSpeed){
  const wanted=a.dead?0:previewSpeed??hypot(h.fx,h.fz)
  const speed=h.velocity=follow(h.velocity,min(8.4,wanted),18,dt)
  const prone=h.prone=follow(h.prone,a.prone?1:0,16,dt)
- const climb=h.climb=follow(h.climb,a.climbing||a.hang?1:0,20,dt)
  const slide=h.slide=follow(h.slide,a.skid>0?1:0,21,dt)
  const duck=h.crouch=follow(h.crouch,clamp((1.59-a.eye)/.68),18,dt)
  const air=h.air=follow(h.air,Math.abs(a.vy)>.32?1:0,15,dt)
@@ -139,10 +138,5 @@ export function pose(h,a,dt,t,previewSpeed){
   h.hips.position.z=0;h.hips.rotation.x=0
   for(const leg of h.legs)leg.thigh.rotation.z=0
  }
- if(climb>.005){
-  h.torso.rotation.x-=.25*climb
-  for(const arm of h.arms){arm.upper.rotation.x=mix(arm.upper.rotation.x,2.46,climb);arm.lower.rotation.x*=1-climb}
- }
- h.prop.visible=climb<.23
- h.shadow.visible=air<.66&&a.y<9.3&&climb<.21
+ h.shadow.visible=air<.66&&a.y<9.3
 }

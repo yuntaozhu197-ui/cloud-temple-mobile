@@ -1,32 +1,34 @@
-import {wireLobby,nickname} from './lobby.js'
+import {wireLobby,nickname,closePicker,bindChoice} from './lobby.js'
 import {wardrobe} from './wardrobe.js'
 import {skinId} from './crew.js'
 import {Field} from './scene.js'
-import {clamp,min,max,hypot,PI} from './art.js'
+import {clamp,max,hypot,PI} from './art.js'
 import {HUD,fmt} from './hud.js'
 import {guns} from './weapons.js'
 import {Sound} from './audio.js'
 import {view,display,watchDisplay,localDelta,reverseTurn} from './viewport.js'
 const $=id=>document.getElementById(id),menu=$('menu'),world=$('world'),hud=$('hud'),overlay=$('overlay'),touch=$('touch'),audio=new Sound(),ui=new HUD(hud)
-let mobile=matchMedia('(pointer:coarse)').matches||/Android|iPhone|iPod|iPad|Mobile/i.test(navigator.userAgent)||(navigator.maxTouchPoints>0&&innerWidth<innerHeight),field,match,mode='menu',dialog='',isLocked=false,tab=false,loading=false,stamp,raf,first=true
+let mobile=matchMedia('(pointer:coarse)').matches||/Android|iPhone|iPod|iPad|Mobile/i.test(navigator.userAgent)||(navigator.maxTouchPoints>0&&innerWidth<innerHeight),field,match,mode='menu',dialog='',isLocked=false,tab=false,loading=false,stamp,raf
 let net=null,lowToggle=false,prone=false,fireIDs=new Set(),rightFire=null
 let cfg={skin:0,nick:0,gun:0,sens:100,volume:58,music:24,muted:false,quality:mobile?0:1,level:1}
 try{Object.assign(cfg,JSON.parse(localStorage.getItem('ashport-fps-2')||'{}'))}catch{}
 cfg.skin=skinId(cfg.skin)
+if(!cfg.layout4){cfg.gun=cfg.gun===4?0:cfg.gun>4?cfg.gun-1:cfg.gun;cfg.layout4=true}
+if(!guns[cfg.gun])cfg.gun=0
 const locker=wardrobe(cfg,save)
 const keys=new Set()
-let c={},jx=0,jz=0,joyID=null,lookID=null,oldX=0,oldY=0,down=false,lastStep=-1,noteID,evtTime=0
+let c={},jx=0,jz=0,joyID=null,lookID=null,oldX=0,oldY=0,down=false,lastStep=-1,noteID
 function stance(down=false,flat=false){
   lowToggle=down;prone=flat
   $('proneT').setAttribute('aria-pressed',String(prone))
   $('lowT').setAttribute('aria-pressed',String(lowToggle))
 }
 function toggleFlat(){
- if(!match?.me||match.me.skid||match.me.dead||match.me.hang)return
+ if(!match?.me||match.me.skid||match.me.dead)return
  stance(false,!prone)
 }
 function useKit(k){
- if(match?.me&&!match.me.dead&&!match.me.skid&&!match.me.hang&&match.me[k]&&!match.me.throwCD)c.item=k==='frag'?1:2
+ if(match?.me&&!match.me.dead&&!match.me.skid&&match.me[k]&&!match.me.throwCD)c.item=k==='frag'?1:2
 }
 function syncKit(){
  if(!mobile||!match)return
@@ -35,7 +37,8 @@ function syncKit(){
  for(const k of ['frag','smoke']){
   const b=$(k+'T'),n=p[k]
   if(b.lastElementChild.textContent!==String(n))b.lastElementChild.textContent=n
-  b.disabled=!n||p.throwCD>0
+  const disabled=!n||p.throwCD>0
+  if(b.disabled!==disabled)b.disabled=disabled
  }
 }
 function reset(){
@@ -75,7 +78,7 @@ watchDisplay(()=>{
 })
 function event(type,d){
  if(type==='kill'&&d.a===match.me){
-  const n=d.count??d.a.kills
+  const n=d.streak??d.a.streak
   const medal=n===3||n===5||n===10
   if(medal)event('medal',n)
   if(d.revenge)event('revenge',medal)
@@ -105,6 +108,7 @@ function stop(){
  touch.hidden=true
 }
 function back(){
+ closePicker()
  locker.close()
  net?.close();net=null;mode='menu';dialog='';stop()
  hud.hidden=world.hidden=overlay.hidden=true;menu.hidden=false
@@ -127,31 +131,37 @@ function modal(name,title,content,actions){
  }
  overlay.hidden=false;overlay.querySelector('.modal').scrollTop=0;document.querySelector('#buttons button').focus({preventScroll:true})
 }
+function segmented(label,id,values){
+ return '<div class="choice"><span>'+label+'</span><div class="segments" id="'+id+'">'+values.map((t,i)=>'<button data-index="'+i+'" aria-pressed="'+(i===cfg[id])+'">'+t+'</button>').join('')+'</div></div>'
+}
 function settings(){
  modal('settings','游戏设置',(mode==='menu'?nickname(cfg):'')+`<label>视角灵敏度 <b id="sv">${cfg.sens}%</b><input type="range" min="20" max="240" step="5" value="${cfg.sens}" id="sens"></label>
  <label>音效音量 <b id="vv">${cfg.muted?0:cfg.volume}%</b><input type="range" min="0" max="100" value="${cfg.muted?0:cfg.volume}" id="vol"></label>
  <label>背景音乐 <b id="mv">${cfg.music}%</b><input type="range" min="0" max="100" value="${cfg.music}" id="music"></label>
- <label>画面质量<select id="quality"><option>流畅</option><option>标准</option><option>高清</option></select></label>
- <label>对手难度<select id="level"><option>轻松</option><option>标准</option><option>挑战</option></select></label>`,[['完成',closeDialog]])
- if($('nickname'))$('nickname').onchange=()=>{cfg.nick=+$('nickname').value;save()}
- if(net)$('level').parentElement.hidden=true
- $('quality').selectedIndex=cfg.quality;$('level').selectedIndex=cfg.level
+ `+segmented('画面质量','quality',['流畅','标准','高清'])+(net?'':segmented('对手难度','level',['轻松','标准','挑战'])),[['完成',closeDialog]])
+ bindChoice(cfg,save,'nick')
+ for(const el of document.querySelectorAll('.segments button'))el.onclick=()=>{
+  const row=el.parentElement
+  cfg[row.id]=+el.dataset.index
+  for(const b of row.children)b.setAttribute('aria-pressed',String(b===el))
+  save()
+  if(row.id==='quality')resize()
+  else if(match)match.level=cfg.level
+ }
  $('sens').oninput=()=>{cfg.sens=+$('sens').value;$('sv').textContent=cfg.sens+'%';save()}
  $('vol').oninput=()=>{cfg.volume=+$('vol').value;cfg.muted=cfg.volume===0;$('vv').textContent=cfg.volume+'%';save()}
  $('music').oninput=()=>{cfg.music=+$('music').value;$('mv').textContent=cfg.music+'%';save()}
  $('vol').onchange=()=>audio.tap()
- $('quality').onchange=()=>{cfg.quality=$('quality').selectedIndex;save();resize()}
- $('level').onchange=()=>{cfg.level=$('level').selectedIndex;if(match)match.level=cfg.level;save()}
 }
 function help(){
- modal('help','操作说明',mobile?'<p>横屏游玩，左下摇杆移动，向前推到底冲刺。滑动右侧空白区域转动视角。</p><p>左右两侧都能按住开火，右侧开火键还可拖动瞄准。点准星开镜，蹲姿键切换蹲站。右下角趴下键再按一次起身。左下方两格道具各可用一次。冲刺时点蹲姿键滑铲，结束自动起身。跳向屋顶黄色平台，差一步时保持前推即可攀上。</p><p>青色路标通往仓库长廊，橙色通往集装箱道。沿黄梯可上二楼或登顶。开局后武器锁定，联机菜单不会暂停比赛。</p>':
- [['前进 / 左右 / 后退','W　/　A D　/　X 或 ↓'],['下蹲 / 冲刺','按住 S　/　按住 Shift'],['趴下 / 起身','Z 切换'],['手榴弹 / 烟雾弹','G　/　H'],['攀爬','跳向黄色平台并保持移动'],['射击','按住鼠标左键'],['开镜 / 关镜','单击右键开镜，再点一次关闭'],['换弹 / 跳跃','R　/　空格'],['滑铲','冲刺时轻按 S，结束自动站起'],['上楼 / 登顶','沿黄色楼梯前进'],['两侧路线','青色长廊 / 橙色箱道'],['查看战绩','按住 Tab'],['游戏菜单 / 释放鼠标','Esc 或 P']].map(a=>'<div class="row">'+a[0]+'<b>'+a[1]+'</b></div>').join(''),[['知道了',closeDialog]])
+ modal('help','操作说明',mobile?'<p>横屏游玩，左下摇杆移动，向前推到底冲刺。滑动右侧空白区域转动视角。</p><p>左右两侧都能按住开火，右侧开火键还可拖动瞄准。点准星开镜，蹲姿键切换蹲站。右下角趴下键再按一次起身。左下方两格道具各可用一次。冲刺时点蹲姿键滑铲，结束自动起身。</p><p>青色路标通往仓库长廊，橙色通往集装箱道。沿黄梯可上二楼或登顶。开局后武器锁定，联机菜单不会暂停比赛。</p>':
+ [['前进 / 左右 / 后退','W　/　A D　/　X 或 ↓'],['下蹲 / 冲刺','按住 S　/　按住 Shift'],['趴下 / 起身','Z 切换'],['手榴弹 / 烟雾弹','G　/　H'],['射击','按住鼠标左键'],['开镜 / 关镜','单击右键开镜，再点一次关闭'],['换弹 / 跳跃','R　/　空格'],['滑铲','冲刺时轻按 S，结束自动站起'],['上楼 / 登顶','沿黄色楼梯前进'],['两侧路线','青色长廊 / 橙色箱道'],['查看战绩','按住 Tab'],['游戏菜单 / 释放鼠标','Esc 或 P']].map(a=>'<div class="row">'+a[0]+'<b>'+a[1]+'</b></div>').join(''),[['知道了',closeDialog]])
 }
 function rules(){
- modal('rules','对局规则','<p>蓝队与红队各 5 人，争夺中转广场。首发武器整局锁定，复活后仍使用同一把。</p><p>只有一队在圈内时，该队立即累计占领时间。多人同时驻守不会加速。圈内无人或双方都在时，两队都停表，已累积的时间保留。</p><p>先累计 <b>45 秒</b>的队伍获胜。到 <b>3 分钟</b>时占领更久的一队获胜，时长完全相同则双方均未获胜。</p><p>阵亡后 3 秒复活，脱离伤害后会自动恢复生命。左侧蓝队，右侧红队。每次出生获得手榴弹和烟雾弹各一枚，复活时补满。</p>',[['知道了',closeDialog]])
+ modal('rules','对局规则','<p>蓝队与红队各 4 人，争夺中转广场。首发武器整局锁定，复活后仍使用同一把。</p><p>只有一队在圈内时，该队立即累计占领时间。多人同时驻守不会加速。圈内无人或双方都在时，两队都停表，已累积的时间保留。</p><p>先累计 <b>45 秒</b>的队伍获胜。到 <b>3 分钟</b>时占领更久的一队获胜，时长完全相同则双方均未获胜。</p><p>阵亡后 3 秒复活，脱离伤害后会自动恢复生命。左侧蓝队，右侧红队。每次出生获得手榴弹和烟雾弹各一枚，复活时补满。连续淘汰 3、5、10 人触发徽章，阵亡后连击清零。</p>',[['知道了',closeDialog]])
 }
 function pauseBox(){
- modal('pause',net?'对局进行中':'战斗暂停','<p>剩余 '+fmt(Math.ceil(match.left))+'　·　'+match.me.name+'</p><p>'+(net?'联机时打开此菜单不会暂停对局。':mobile?'双侧均可开火，点按右下角蹲姿键切换姿态。':'按住 S 下蹲，X 后退，Tab 查看战绩。')+'</p>',[['继续战斗',resume],['设置',settings],['退出对局',back]])
+ modal('pause',net?'对局进行中':'战斗暂停','<p>剩余 '+fmt(Math.ceil(match.left))+'　·　'+match.me.name+'</p><p>'+(net?'联机时打开此菜单不会暂停对局。':mobile?'双侧均可开火，点按右下角蹲姿键切换姿态。':'按住 S 下蹲，X 后退，Tab 查看战绩。')+'</p>',[['继续战斗',resume],['设置',settings],['退出对局',quitGame]])
  if(view.turn){
  let b=document.createElement('button');b.id='flipPause';b.textContent='切换横屏方向';b.onclick=flip
  $('body').appendChild(b)
@@ -166,7 +176,31 @@ function finish(){
  let [a,b]=match.score
  modal('end',a>b+1e-7?'胜利':'失败','',net?[['返回大厅',back]]:[['再来一局',start],['返回大厅',back]])
 }
-let manualWindow=false,pendingFull=false
+let manualWindow=false,pendingFull=false,guarded=mobile
+$('guard').hidden=!mobile
+$('guard').onclick=()=>{
+ guarded=!guarded
+ $('guard').setAttribute('aria-pressed',String(guarded))
+ if(guarded){manualWindow=false;requestWide()}
+ notice(guarded?'防误触已开 · 退出对局需要确认':'防误触已关')
+}
+document.addEventListener('fullscreenchange',()=>{
+ if(guarded&&!document.fullscreenElement&&mode==='play')pause()
+})
+function guardBack(){
+ if(guarded&&!history.state?.gameGuard)try{history.pushState({gameGuard:true},'')}catch{}
+}
+addEventListener('popstate',()=>{
+ if(!guarded||history.state?.gameGuard)return
+ if(closePicker())return
+ if(locker.visible()){locker.close();return}
+ if(mode==='play')pause()
+ if(mode==='paused'||net)notice('已拦截返回，再次返回将离开页面')
+})
+function quitGame(){
+ if(!guarded){back();return}
+ modal('quit','退出对局？','<p>退出后将离开当前对局。</p>',[['继续战斗',resume],['确认退出',back]])
+}
 function requestWide(){
  if(manualWindow||pendingFull)return
  const root=document.documentElement,fs=root.requestFullscreen||root.webkitRequestFullscreen
@@ -190,7 +224,7 @@ function firstInteraction(e){
 }
 document.addEventListener('click',firstInteraction,true)
 function activate(){
- audio.setup();save();requestWide()
+ guardBack();audio.setup();save();requestWide()
 }
 function lock(){
  if(mobile||document.pointerLockElement===world)return
@@ -202,6 +236,7 @@ function resume(){
  touch.hidden=!mobile;world.hidden=hud.hidden=false;reset();lock();stamp=performance.now();raf=requestAnimationFrame(tick)
 }
 function beginField(o){
+ closePicker()
  locker.close()
  if(loading)return
  loading=true;ui.clear()
@@ -226,6 +261,7 @@ function beginField(o){
 }
 function start(){activate();beginField(null)}
 function enterGame(){
+ guardBack()
  clearTimeout(noteID);$('note').hidden=true
  audio.playing(true,true);mode='play';touch.hidden=!mobile;cancelAnimationFrame(raf)
  if(net&&!mobile&&!isLocked)notice('点击画面控制视角',3000)
@@ -270,6 +306,7 @@ addEventListener('blur',pause)
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
 addEventListener('contextmenu',e=>e.preventDefault())
 addEventListener('keydown',e=>{
+ if(!$('picker').hidden){if(e.code==='Escape'){e.preventDefault();closePicker()}return}
  if(locker.visible()){if(e.code==='Escape'){e.preventDefault();locker.close()}return}
  if(mode!=='play'){
  if(e.code==='Escape'&&dialog){e.preventDefault();closeDialog()}
@@ -355,6 +392,7 @@ $('sound').onclick=()=>{cfg.muted=!cfg.muted;if(!cfg.volume)cfg.volume=58;save()
 $('fullBtn').onclick=async()=>{
  try{
  if(document.fullscreenElement||document.webkitFullscreenElement){
+  if(guarded){notice("请先点锁形按钮关闭防误触");return}
   manualWindow=true;await (document.exitFullscreen||document.webkitExitFullscreen).call(document)
  }else{
   manualWindow=false;requestWide()
@@ -362,7 +400,7 @@ $('fullBtn').onclick=async()=>{
  }
  }catch{notice('请使用浏览器的全屏功能')}
 }
-document.addEventListener('click',e=>{if(e.target.closest('button')){audio.setup();save();audio.tap()}},true)
+document.addEventListener('click',e=>{if(e.target.closest('button')){audio.setup();audio.volume(cfg.muted?0:cfg.volume/100,cfg.music/100);audio.tap()}},true)
 const grain=document.createElement('canvas');grain.width=512;grain.height=256
 let ink=grain.getContext('2d');ink.fillRect(0,0,512,256)
 for(let i=0;i<2240;i++){

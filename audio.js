@@ -1,5 +1,4 @@
-import {hypot,clamp,min} from './art.js'
-import clips from './announcer.json'
+import {hypot,clamp} from './art.js'
 export class Sound{
  setup(){
  try{
@@ -7,15 +6,6 @@ export class Sound{
  let ctx=this.ctx=new AudioContext()
  this.out=ctx.createGain();this.out.gain.value=.6;this.out.connect(ctx.destination)
  this.music=ctx.createGain();this.music.gain.value=0;this.music.connect(this.out)
- this.clips={}
- for(const [count,data] of Object.entries(clips)){
-  const bytes=atob(data),buf=ctx.createBuffer(1,bytes.length,16000),pcm=buf.getChannelData(0)
-  for(let i=0;i<bytes.length;i++){
-   const v=(bytes.charCodeAt(i)-128)/127
-   pcm[i]=Math.sign(v)*(256**Math.abs(v)-1)/255
-  }
-  this.clips[count]=buf
- }
  const noise=this.noiseBuffer=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate),data=noise.getChannelData(0)
  for(let n=0;n<data.length;n++)data[n]=Math.random()*2-1
  }
@@ -33,7 +23,7 @@ export class Sound{
  if(!this.ctx||!this.music)return
  const c=this.ctx
  this.music.gain.setTargetAtTime(active?this.musicLevel:0,c.currentTime,.055)
- if(!active){this.speaker?.stop();this.speaker=null;return}
+ if(!active)return
  this.next=c.currentTime+.06
  const schedule=()=>{
  if(this.next<c.currentTime-.15)this.next=c.currentTime
@@ -60,20 +50,10 @@ export class Sound{
  }}
  schedule();this.timer=setInterval(schedule,105)
  }
- announce(count){
- const c=this.ctx,clip=this.clips?.[count]
- if(!c||!clip||!this.out.gain.value)return
- const t=c.currentTime,scale=count===3?[62,69,74]:count===5?[62,65,69,74,77]:[62,69,74,77,81,86]
+ fanfare(count){
+ const scale=count===3?[62,69,74]:count===5?[62,65,69,74,77]:[62,69,74,77,81,86]
  this.sound(157,.54,.46,0,42);this.sound(900,.45,.36,0,8300,true)
  scale.forEach((n,i)=>{const f=440*2**((n-69)/12);this.sound(f,.56,.21,.056*i,f*1.02)})
- const voice=c.createBufferSource(),filter=c.createBiquadFilter(),echo=c.createDelay(),g=c.createGain(),wet=c.createGain()
- this.speaker?.stop()
- this.speaker=voice
- voice.buffer=clip;voice.playbackRate.value=1
- filter.type='peaking';filter.frequency.value=1700;filter.Q.value=.72;filter.gain.value=3
- g.gain.value=1.08;echo.delayTime.value=.115;wet.gain.value=.105
- voice.connect(filter);filter.connect(g);g.connect(this.out);g.connect(echo);echo.connect(wet);wet.connect(this.out)
- voice.start(t+.18)
  }
  sound(freq,len,amp,delay=0,to=freq,noise=false,pan=0){
  const c=this.ctx;if(!c||!this.out.gain.value)return
@@ -95,9 +75,8 @@ export class Sound{
  play(type,d,p){
  const s=this.sound.bind(this)
  if(type==='slide'&&d===p){s(2400,.56,.36,0,130,true);s(122,.46,.18,0,37)}
- else if(type==='medal'){this.announce(d)}
- else if(type==='revenge'){s(326,.24,.24,0,900);s(1370,.41,.19,.09,2130);if(!d)this.announce(1)}
- else if(type==='climb'&&d===p){s(520,.29,.36,0,80,true);s(140,.21,.18,.19,56)}
+ else if(type==='medal'){this.fanfare(d)}
+ else if(type==='revenge'){s(326,.24,.24,0,900);s(1370,.41,.19,.09,2130)}
  else if(type==='toss'&&d.a===p){s(1720,.31,.24,0,210,true)}
  else if(type==='puff'){
   const v=.7/(1+hypot(d.x-p.x,d.z-p.z)*.07)
@@ -106,7 +85,7 @@ export class Sound{
  }
  else if(type==='shot'){
  let a=d.a,dx=a.x-p.x,dz=a.z-p.z,r=hypot(dx,dz),pan=r?(dx*Math.cos(p.yaw)+dz*Math.sin(p.yaw))/r:0,v=a===p?1:.29/(1+r*.068),q=a.weapon
- if(q===6){s(383,.42,.6*v,0,55,false,pan);s(880,.44,.5*v,0,5400,true,pan);return}
+ if(q===5){s(383,.42,.6*v,0,55,false,pan);s(880,.44,.5*v,0,5400,true,pan);return}
  s(q?162:121,.21,.48*v,0,42,false,pan)
  s(q?8700:6300,q?.145:.195,1.15*v,0,710,true,pan)
  s(1350,.37,.65*v,.015,110,true,pan)
@@ -114,7 +93,7 @@ export class Sound{
  }else if(type==='hit'){s(1364,.061,.11,0,795);s(5800,.055,.17,0,3900,true)}
  else if(type==='hurt'){s(144,.29,.33,0,42);s(2300,.21,.49,0,440,true)}
  else if(type==='kill'&&d.a===p){s(710,.13,.24,0,815);s(985,.29,.21,.083,1380)}
- else if(type==='reload'||type==='ready'||type==='equip'){
+ else if(type==='reload'||type==='ready'){
  s(3400,.142,.29,0,664,true);s(236,.075,.12,.03,171);s(5400,.093,.25,.14,1550,true)
  }else if(type==='zone'||type==='captured'){
  if(d===-1)return

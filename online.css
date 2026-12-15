@@ -23,9 +23,9 @@
 .roomTip{margin:0;font-size:12px}#qr svg{width:90px;height:90px}
 #overlay[data-dialog=room] #buttons button{height:38px}
 #overlay[data-dialog=room] h2{font-size:22px}
-#overlay[data-dialog=room] select{font-size:13px}
+
 }
-@media(max-width:445px){.squad{padding:4px 6px}.mate{font-size:12px}.teams{gap:6px}#body select{max-width:64%}#qr svg{width:94px;height:94px}#overlay[data-dialog=room] #buttons button{min-width:60px}}
+@media(max-width:445px){.squad{padding:4px 6px}.mate{font-size:12px}.teams{gap:6px}#qr svg{width:94px;height:94px}#overlay[data-dialog=room] #buttons button{min-width:60px}}
 
 #overlay[data-dialog=network] #buttons button{min-width:0;white-space:nowrap}
 #overlay[data-dialog=network] .primary{font-weight:850}
@@ -41,7 +41,7 @@
 #overlay[data-dialog=network] #buttons,#overlay[data-dialog=settings] #buttons{margin-top:7px}
 #overlay[data-dialog=network] #buttons button,#overlay[data-dialog=settings] #buttons button{height:41px}
 #overlay[data-dialog=room] #buttons button{min-width:0;white-space:nowrap}
-#body select{max-width:69%;font-size:15px}
+
 #body #code{padding:6px;width:60%}
 }
 @media(max-height:315px) and (orientation:landscape){
@@ -73,4 +73,56 @@
  #overlay[data-dialog=room] .mate{height:16px;font-size:11px}
  #overlay[data-dialog=room] .teams{gap:4px}
  #overlay[data-dialog=room] .squad{padding:0 4px 3px}
+}
+
+.choice,.choice>button,.segments,.pickTop,#pickFoot{display:flex;align-items:center;justify-content:space-between}
+.choice{border-bottom:1px solid #ffffff1a;min-height:46px;gap:6px;white-space:nowrap}
+.choice>button{min-height:36px;padding:0 8px;gap:6px;min-width:58%;border:1px solid #ffffff40;background:#102232}
+.choice svg{height:16px;width:16px;color:var(--gold)}
+#body .choice b{font-size:14px;color:#ffce71;letter-spacing:0}
+.segments{gap:3px}
+.segments button{padding:7px 13px;background:#091826;border:1px solid #ffffff28;font-size:14px}
+.segments [aria-pressed=true]{color:var(--gold);border-color:var(--gold)}
+#picker{z-index:12;display:grid;place-items:center;background:#020811bb}
+.pickPanel{width:min(760px,92vw);padding:clamp(9px,3.2dvh,28px) 3vw;border-top:3px solid var(--gold);background:linear-gradient(128deg,#1b3040,#09131d 91%);box-shadow:0 12px 90px #000c}
+.pickTop{margin:0 0 2dvh}
+.pickTop h2{margin:0;font-size:clamp(18px,5.1dvh,26px);letter-spacing:.08em}
+#pickClose{height:38px;width:44px;color:#afc1cf;font-size:28px}
+#pickGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(4px,1.8dvh,13px)}
+#pickGrid button{grid-column:auto;min-width:0}
+#pickGrid.weapons button{height:clamp(60px,23dvh,124px)}
+#pickGrid .profile{max-height:55%;width:90%}
+.nameGrid{grid-template-rows:repeat(4,clamp(32px,12dvh,54px))}
+.nameGrid button,#pickFoot button{background:#102434;border:1px solid #7a92a061;color:#e1edf5;white-space:nowrap;font-size:clamp(12px,min(2.4vw,4.6dvh),17px)}
+.nameGrid button[aria-pressed=true],.nameGrid button:hover,#pickFoot button:hover{background:#503d21;color:var(--gold);border-color:var(--gold)}
+#pickFoot{margin-top:2.8dvh;color:#adbccb;font:600 14px Arial}
+#pickFoot button{height:clamp(33px,10dvh,45px);width:28%;color:var(--gold)}
+.waitingStatus{font-size:13px;letter-spacing:0;color:#adc8d9;font-weight:500;margin-left:1.2em;vertical-align:middle}
+.mate small{margin-left:auto;font-size:11px;line-height:1.5}
+.mate .ready{color:#57e6c0}.mate .idle{color:#b6c1cc}.mate .owner{color:var(--gold)}
+#buttons button:disabled{background:#3b4a55;color:#95a2ac;box-shadow:none;cursor:default;transform:none}
+@media(max-height:690px) and (orientation:landscape){
+ .choice{min-height:39px;font-size:14px}
+ .choice>button{min-height:32px}
+ #overlay[data-dialog=room] #body{grid-template-columns:1.36fr 1fr}
+ #overlay[data-dialog=room] .mate{height:clamp(20px,6.5dvh,28px)}
+ #overlay[data-dialog=room] .mate:not(.empty){gap:3px}
+ #overlay[data-dialog=room] .squad{font-size:13px}
+ #overlay[data-dialog=room] .choice>button{min-width:63%}
+ #overlay[data-dialog=room] .share{margin:0}
+ #overlay[data-dialog=room] .modal{padding:9px 16px}
+ #overlay[data-dialog=room] #body .choice b{font-size:13px}
+}
+@media(max-width:720px),(max-height:355px){
+ #overlay[data-dialog=room] .squad{padding:2px 4px}
+ #overlay[data-dialog=room] .mate:not(.empty){gap:2px}
+ .waitingStatus{font-size:11px}
+ #overlay[data-dialog=room] .mate small{font-size:10px}
+ .choice{min-height:34px}
+ #overlay[data-dialog=room] .choice>button{padding:0 4px;gap:2px}
+ #overlay[data-dialog=room] .choice span{font-size:12px}
+ #qr svg{width:72px;height:72px}
+ #pickGrid.weapons em{display:none}
+ #pickGrid.weapons span{justify-content:center}
+ #pickClose{height:30px}
 }

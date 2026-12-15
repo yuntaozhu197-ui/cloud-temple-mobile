@@ -6,30 +6,76 @@ import {Net} from './net.js'
 import {names,guns} from './weapons.js'
 const $=id=>document.getElementById(id)
 let localLinks=[],chosen=0
-const options=(items,i)=>items.map((s,j)=>'<option value="'+j+'" '+(i===j?'selected':'')+'>'+s+'</option>').join('')
-export const nickname=cfg=>'<label>昵称<select id="nickname">'+options(names,cfg.nick)+'</select></label>'
+const titles=guns.map(w=>w.label+' · '+w.name)
+const choice=(label,id,title)=>'<div class="choice"><span>'+label+'</span><button id="'+id+'" aria-haspopup="dialog"><b>'+title+'</b><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button></div>'
+export const nickname=cfg=>choice('昵称','nickname',names[cfg.nick])
+export function closePicker(){
+ const p=$('picker')
+ if(p.hidden)return false
+ p.hidden=true
+ $('overlay').inert=false
+ $(p.dataset.target)?.focus({preventScroll:true})
+ return true
+}
+export function bindChoice(cfg,save,key,changed){
+ const personal=key==='nick',id=personal?'nickname':'weapon',list=personal?names:titles
+ const button=$(id)
+ if(!button)return
+ button.onclick=()=>{
+  const p=$('picker'),grid=$('pickGrid')
+  p.dataset.target=id
+  $('overlay').inert=true
+  $('pickTitle').textContent=personal?'选择昵称':'选择本局武器'
+  $('pickFoot').hidden=!personal
+  $('pickClose').onclick=closePicker
+  p.onclick=e=>{if(e.target===p)closePicker()}
+  grid.className=personal?'nameGrid':'weapons'
+  p.hidden=false
+  let page=Math.floor(cfg[key]/12),total=Math.ceil(list.length/12)
+  const show=()=>{
+   $('pages').textContent=(page+1)+'  /  '+total
+   grid.replaceChildren()
+   for(let i=12*page;i<Math.min(list.length,12*page+12);i++){
+    const el=document.createElement('button')
+    el.setAttribute('aria-pressed',String(i===cfg[key]))
+    if(personal)el.textContent=list[i]
+    else el.innerHTML=$('w'+i).innerHTML
+    el.onclick=()=>{
+     cfg[key]=i
+     const label=$(id)?.querySelector('b')
+     if(label)label.textContent=list[i]
+     save();closePicker();changed?.(i)
+    }
+    grid.append(el)
+   }
+   ;(grid.querySelector('[aria-pressed=true]')||grid.firstChild).focus({preventScroll:true})
+  }
+  $('prevNames').onclick=()=>{page=(page+total-1)%total;show()}
+  $('nextNames').onclick=()=>{page=(page+1)%total;show()}
+  show()
+ }
+}
 export function wireLobby({cfg,locker,save,modal,notice,connect,back,prepare,live,activate}){
  const local=location.protocol==='file:'
  const codeFromLink=location.hash.slice(1).match(/^\d{6}$/)?.[0]||''
  const incoming=location.hash.match(/^#online-(\d)$/)
  if(incoming){cfg.skin=skinId(+incoming[1]);save()}
  const appearance=(skin=cfg.skin)=>'<div class="loadout"><span>角色</span><button class="editLook" aria-label="更换角色">'+tile(skin)+'<b>'+crew[skinId(skin)].name+'</b>更换<svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button></div>'
- const titles=guns.map(w=>w.label+' · '+w.name)
- const weapon=()=>'<label>本局武器<select id="weapon">'+options(titles,cfg.gun)+'</select></label>'
- let client
+ const weapon=()=>choice('本局武器','weapon',titles[cfg.gun])
+ let client,lastLink,lastQR
  if(!local&&['localhost','127.0.0.1'].includes(location.hostname)){
  fetch('/lan').then(a=>a.json()).then(a=>{if(Array.isArray(a))localLinks=a}).catch(()=>{})
  }
  function entry(prefill){
  if(local){
- location.assign('https://ashport-3v3.onrender.com/#online-'+cfg.skin)
+ location.assign('https://ashport-4v4.onrender.com/#online-'+cfg.skin)
  return
  }
  const preset=typeof prefill==='string'?prefill:''
  modal('network','联机组队',nickname(cfg)+appearance()+weapon()+'<label>房间号<input id="code" inputmode="numeric" maxlength="6" placeholder="输入 6 位数字" autocomplete="off" value="'+preset+'"></label><p class="tip">手机和电脑均可建房。开局时空位由电脑补齐。</p>',preset?[['加入房间',()=>join(true)],['创建房间',()=>join(false)]]:[['创建房间',()=>join(false)],['加入房间',()=>join(true)]])
  document.querySelector('.editLook').onclick=()=>locker.open()
- $('nickname').onchange=()=>{cfg.nick=+$('nickname').value;save()}
- $('weapon').onchange=()=>{cfg.gun=+$('weapon').value;save()}
+ bindChoice(cfg,save,'nick')
+ bindChoice(cfg,save,'gun')
  $('code').onkeydown=e=>{if(e.key==='Enter')join(true)}
  }
  function join(useCode){
@@ -48,24 +94,42 @@ export function wireLobby({cfg,locker,save,modal,notice,connect,back,prepare,liv
  else fallback()
  }
  function invite(code){
+
  let url=(localLinks[chosen]||location.origin+'/')+'#'+code
  $('invite').value=url
- let qrImg=qr(0,'M');qrImg.addData(url);qrImg.make()
- $('qr').innerHTML=qrImg.createSvgTag(4,14)
+ if(url!==lastLink){
+  let qrImg=qr(0,'M');qrImg.addData(url);qrImg.make()
+  lastLink=url;lastQR=qrImg.createSvgTag(4,14)
+ }
+ $('qr').innerHTML=lastQR
  $('copy').onclick=()=>copy(url)
  if($('alt'))$('alt').onclick=()=>{chosen=(chosen+1)%localLinks.length;invite(code)}
  }
  function room(o){
- let host=o.me===o.host
- let panels=[0,1].map(team=>'<div class="squad"><b>'+sides[team]+'</b>'+o.slots.slice(TEAM*team,TEAM*team+TEAM).map((s,n)=>'<div class="mate '+(!s?'empty':o.me===n+TEAM*team?'you':'')+'">'+(s?tile(s.skin)+'<span>'+names[s.nick]+(o.me===n+TEAM*team?' · 你':'')+'</span>':'等待加入')+'</div>').join('')+'</div>').join('')
- let content='<div class="teams">'+panels+'</div>'+weapon()+appearance(o.slots[o.me].skin)+'<div class="share"><div id="qr"></div><div>'+(location.protocol==='https:'?'扫码或分享链接，跨网加入':'同一网络扫码或分享链接')+'<input readonly id="invite" aria-label="邀请链接"><button id="copy">复制链接</button>'+(localLinks.length>1?'<button id="alt">切换网卡</button>':'')+'</div></div><div class="roomTip">'+(host?'开局后角色和武器锁定，空位由电脑补齐。':'等待房主开局，空位由电脑补齐。')+'</div>'
- const acts=[['换队',()=>client.send({k:'side'})],['退出',back]]
- if(host)acts.unshift(['开始对战',()=>{activate();client.send({k:'run'})}])
+ const host=o.me===o.host,ready=o.slots[o.me].ready
+ const waiting=o.slots.filter((s,i)=>s&&i!==o.host&&!s.ready).length
+ const panels=sides.map((name,team)=>{
+  const slots=o.slots.slice(TEAM*team,TEAM*team+TEAM)
+  return '<div class="squad"><b>'+name+'</b>'+slots.map((s,n)=>{
+   if(!s)return '<div class="mate empty">等待加入</div>'
+   const id=n+TEAM*team,you=id===o.me,owner=id===o.host
+   return '<div class="mate'+(you?' you':'')+'">'+tile(s.skin)+'<span>'+names[s.nick]+(you?' · 你':'')+'</span><small class="'+(owner?'owner':s.ready?'ready':'idle')+'">'+(owner?'房主':s.ready?'已准备':'未准备')+'</small></div>'
+  }).join('')+'</div>'
+ }).join('')
+ let content='<div class="teams">'+panels+'</div>'+weapon()+appearance(o.slots[o.me].skin)+'<div class="share"><div id="qr"></div><div>'+(location.protocol==='https:'?'扫码或分享链接，跨网加入':'同一网络扫码或分享链接')+'<input readonly id="invite" aria-label="邀请链接"><button id="copy">复制链接</button>'+(localLinks.length>1?'<button id="alt">切换网卡</button>':'')+'</div></div><div class="roomTip">'+(host?'开局后角色和武器锁定，空位由电脑补齐。':'更换角色、武器或队伍后，请重新准备。')+'</div>'
+ const first=host?['开始对战',()=>{activate();client.send({k:'run'})}]:
+   [ready?'取消准备':'准备',()=>client.send({k:'ready',value:!ready})]
+ const acts=[first,['换队',()=>client.send({k:'side'})],['退出',back]]
  modal('room','房间 '+o.code,content,acts)
+ const status=document.createElement('span')
+ status.className='waitingStatus'
+ status.textContent=waiting?'等待 '+waiting+' 人准备':host?'可以开始':'等待房主开始'
+ $('heading').append(status)
+ $('buttons').firstChild.disabled=!!(host&&waiting)
  document.querySelector('.editLook').onclick=()=>locker.open(+(o.me>=TEAM),skin=>{
   client.profile.skin=skin;client.send({k:'skin',skin})
  })
- $('weapon').onchange=()=>{cfg.gun=+$('weapon').value;save();client.send({k:'gun',gun:cfg.gun})}
+ bindChoice(cfg,save,'gun',gun=>{client.profile.gun=gun;client.send({k:'gun',gun})})
  invite(o.code)
  }
  function message(o){

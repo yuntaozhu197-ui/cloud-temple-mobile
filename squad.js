@@ -16,8 +16,7 @@ export function teamOrders(g,inputs){
   const inside=alive.filter(a=>a.y<4&&dist(a,g.point)<=zonesize)
   plan.urgent=g.inZone[1-side]>0&&!inside.length||g.score[1-side]>39&&g.owner!==side||g.left<14
   if((plan.until||0)<g.time)plan.target=null
-  const roles=bots.length>=5?['hold','left','right','roof','window']:
-   bots.length===4?['hold','left','roof','window']:bots.length===3?['hold','right','roof']:['hold','left']
+  const roles=bots.length===4?['hold','left','roof','window']:bots.length===3?['hold','right','roof']:['hold','left']
   for(let i=0;i<bots.length;i++){
    const a=bots[i]
    if(a.role)continue
@@ -46,7 +45,7 @@ function groundRoute(g,a,plan){
   add(flank*5.4,11*s)
  }
  const n=a.id%TEAM
- const angle=(n*.4+a.team)*PI+g.time*.18
+ const angle=(n*2/TEAM+a.team)*PI+g.time*.18
  const reach=order.urgent?2.1:3.1+Math.random()*3
  add(cos(angle)*reach,sin(angle)*reach)
  return route
@@ -72,7 +71,7 @@ function watch(g,a,see){
 }
 export function moveBot(g,a,dt,plan,slide,vertical,see){
  const s=front(a),order=g.orders[a.team]
- a.skid=0;a.sprint=false;a.hang=null
+ a.skid=0;a.sprint=false
  a.wait-=dt;a.sense-=dt;a.delay-=dt
  if(a.sense<=0){
   a.sense=.12+Math.random()*.082
