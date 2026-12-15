@@ -2,11 +2,17 @@ import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import {Batch,cyl,PI,sin,cos,paint} from './art.js'
 import {crew} from './crew.js'
-const ink=0x161934,milk=0xfff9ef,metal=0x454865,gold=0xffba39,rose=0xff817e
+const ink=0x161934,milk=0xfff9ef,metal=0x454865,gold=0xffba39
 const oval=new T.SphereGeometry(.5,18,12),globe=new T.SphereGeometry(.5,36,24)
 const soft=new RoundedBoxGeometry(1,1,1,2,.23),loft=new RoundedBoxGeometry(1,1,1,2,.38)
-// Lower tessellation for the ten in-match characters. Keep the display model detailed.
-const fieldShapes=new Map([[oval,new T.SphereGeometry(.5,12,8)],[globe,new T.SphereGeometry(.5,22,15)],
+// A softly rounded cylinder, flat at the base. Each limb is one solid piece.
+function stub(segments){
+ const edge=[[0,-.5],[.28,-.5],[.388,-.488],[.462,-.45],[.5,-.382],[.5,.238],[.472,.335],[.385,.418],[.23,.482],[0,.5]]
+ return new T.LatheGeometry(edge.map(([r,y])=>new T.Vector2(r,y)),segments)
+}
+const paw=stub(24)
+const earTip=new T.LatheGeometry([[0,-.5],[.39,-.48],[.485,-.412],[.496,-.32],[.443,-.14],[.264,.23],[.143,.422],[.08,.487],[0,.5]].map(([x,y])=>new T.Vector2(x,y)),20)
+const fieldShapes=new Map([[paw,stub(12)],[oval,new T.SphereGeometry(.5,12,8)],[globe,new T.SphereGeometry(.5,22,15)],
  [soft,new RoundedBoxGeometry(1,1,1,1,.23)],[loft,new RoundedBoxGeometry(1,1,1,1,.38)]])
 const rim=new T.TorusGeometry(.44,.058,7,30),fine=new T.TorusGeometry(.476,.024,6,30)
 const cone=cyl(10,.05)
@@ -59,19 +65,40 @@ export function avatar(skin,faction,preview=false){
  const s=crew[skin],{fur,light,coat,trim}=s
  const team=faction?0xf24042:0x148afb,deep=faction?0x942638:0x13428c
  const cat=skin===0,bun=skin===1,avi=skin===2,wolf=skin===3,dino=skin===4,panda=skin===5
- const group=node(),body=node(group),hips=node(body),torso=node(body,0,.73,0),head=node(torso,0,.837,-.024),eyes=node(head,0,dino?.079:.038,0)
- head.scale.set(dino?1.14:1.08,bun?1:1.052,1.06)
- const tail=node(hips,0,.012,.166),silk=node(torso,-.226,.541,.205),tip=node(silk,-.18,0,.22)
+ const group=node(),body=node(group),hips=node(body),torso=node(body,0,.398,0),head=node(torso,0,1.006,-.016),eyes=node(head,0,dino?.113:.018,0)
+ head.scale.set(dino?1.53:1.52,bun?1.29:dino?1.32:1.38,1.37)
+ const tail=node(hips,0,.031,.15),silk=node(torso,-.226,.494,.19),tip=node(silk,-.18,0,.22)
+ tail.scale.setScalar(.86);silk.scale.setScalar(.82)
  const ears=[],legs=[],arms=[],batch=new Batch()
- const uniform=new T.MeshStandardMaterial({roughness:.76,metalness:.025,vertexColors:true})
+ const uniform=new T.MeshLambertMaterial({vertexColors:true})
+ // Soft two-tone shading with a fine ink rim. The match uses one draw per color batch.
+ uniform.onBeforeCompile=shader=>{
+  shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+   vec3 n=normalize(normal);
+   float key=dot(n,vec3(-.45,.72,.52));
+   float light=.69+.19*smoothstep(-.17,.025,key)+.15*smoothstep(.38,.96,key);
+   outgoingLight=mix(diffuseColor.rgb*vec3(light,light,light+.035),outgoingLight,.23);
+   outgoingLight=mix(vec3(.014,.013,.04),outgoingLight,smoothstep(.015,.20,abs(dot(n,normalize(vViewPosition)))));
+   #include <opaque_fragment>`)
+ }
+ const line=preview?new T.MeshBasicMaterial({color:0x261d37,side:T.BackSide}):null
  const stripe=new T.MeshBasicMaterial({vertexColors:true})
  const sewn=new T.MeshBasicMaterial({map:fabric(),vertexColors:true})
  const mats=[uniform,stripe,sewn]
+ if(line)mats.push(line)
  const piece=(color,x,y,z,w,h,d,rx=0,ry=0,rz=0,geometry=soft,m=uniform)=>batch.add(m,color,x,y,z,w,h,d,rx,ry,rz,preview?geometry:fieldShapes.get(geometry)||geometry)
  const ball=(color,x,y,z,w,h,d,rz=0,rx=0,m=uniform)=>piece(color,x,y,z,w,h,d,rx,0,rz,oval,m)
  const pipe=(color,x,y,z,w,h,d,rx=0,rz=0,geo=cyl(24))=>piece(color,x,y,z,w,h,d,rx,0,rz,geo)
  const ring=(color,x,y,z,w,h,d,rx=0,ry=0,rz=0,geo=rim)=>piece(color,x,y,z,w,h,d,rx,ry,rz,geo)
- const finish=part=>batch.finish(part,false)
+ const finish=(part,outline=0)=>{
+  const root=batch.finish(part,false)
+  if(!outline||!line)return
+  const src=root.children.find(o=>o.material===uniform)
+  if(!src)return
+  const shell=src.geometry.clone(),{position:p,normal:n}=shell.attributes
+  for(let k=0;k<p.count;k++)p.setXYZ(k,p.getX(k)+outline*n.getX(k),p.getY(k)+outline*n.getY(k),p.getZ(k)+outline*n.getZ(k))
+  root.add(new T.Mesh(shell,line))
+ }
  const glint=(x,y,z,w,h=w)=>ball(0xffffff,x,y,z,w,h,.011,0,0,stripe)
  // Soft sculpted face. The head, blinking eyes and ears have independent pivots.
  piece(fur,0,.006,0,dino?.81:.847,dino?.764:.726,.75,0,0,0,globe)
@@ -87,10 +114,10 @@ export function avatar(skin,faction,preview=false){
    ball(milk,i*.1,-.154,-.502,.055,.076,.056)
    ball(0xffe8c5,.155*i,.315,-.147,.113,.12,.118,-.19*i)
   }
-  piece(fur,0,-.043,-.404,.519,.264,.366,0,0,0,globe)
+  piece(fur,0,-.049,-.404,.503,.244,.343,0,0,0,globe)
   for(let i of [-1,1]){
-   ball(0xff80ac,i*.106,.013,-.541,.073,.068,.042)
-   ball(0xb53261,i*.106,.014,-.557,.037,.028,.015,-i*.41)
+   ball(0xff80ac,i*.106,.008,-.53,.073,.068,.042)
+   ball(0xb53261,i*.106,.01,-.546,.037,.028,.015,-i*.41)
   }
   for(let j=0;j<6;j++){
    const a=j*.467+.055
@@ -111,10 +138,10 @@ export function avatar(skin,faction,preview=false){
     ball(fur,i*.232,-.071,-.29,.105,.181,.127,i*.25)
    }
    if(cat){
-    for(let j=0;j<2;j++)ball(0xbd4e18,i*.337,.049-j*.084,-.192,.152,.047,.156,-i*.27)
-    for(let j of [-1,1])piece(0xffedba,i*.301,-.106+j*.033,-.355,.278,.009,.011,0,i*.37,i*j*.19)
+    for(let j=0;j<2;j++)ball(0xc85c20,i*.332,.042-j*.072,-.19,.139,.037,.141,-i*.27)
+    for(let j of [-1,1])ball(0x543335,i*.381,-.101+j*.03,-.312,.168,.009,.012,i*j*.157)
    }
-   if(!avi&&!panda&&!wolf)ball(bun?0xff9db3:0xffab83,i*.252,-.076,-.345,.117,.059,.021,0,0)
+   piece(bun?0xff96ab:0xff9c8e,i*.247,-.103,-.358,.107,.053,.026,0,-i*.48,0,oval)
   }
   if(bun){
    ball(0x75213b,0,-.145,-.413,.196,.17,.082)
@@ -128,8 +155,8 @@ export function avatar(skin,faction,preview=false){
  }
  // Distinct headgear and profiles, including rear views.
  if(cat){
-  pipe(0x172548,0,.262,-.008,.661,.12,.665,0,-.04,cyl(32,1.11))
-  ball(0x143a89,0,.316,-.043,.782,.226,.676,-.04,-.052)
+  pipe(0x172548,0,.262,-.008,.617,.115,.621,0,-.04,cyl(32,1.11))
+  ball(0x143a89,0,.316,-.043,.747,.249,.676,-.04,-.052)
   ball(0x101a37,0,.202,-.303,.576,.062,.356,-.025,-.125)
   ball(gold,0,.239,-.329,.537,.033,.108,-.044)
   for(let i of [-1,1])ball(gold,i*.241,.228,-.323,.046,.058,.053)
@@ -177,13 +204,13 @@ export function avatar(skin,faction,preview=false){
    piece(0xbde35e,.076*i,.492,-.021,.008,.168,.012,0,0,-i*.98)
   }
  }
- finish(head)
+ finish(head,.006)
  if(!dino)for(let i of [-1,1]){
-  const ear=node(head,i*(bun?.194:.292),bun?.268:.209,bun?.082:.034);ears.push(ear)
+  const ear=node(head,i*(bun?.194:.292),bun?.269:cat?.263:.217,bun?.08:cat?-.19:.034);ears.push(ear)
   if(bun){
    const bent=i===-1
-   ball(fur,0,.201,0,.188,bent?.41:.563,.148)
-   ball(0xffabbb,0,.204,-.045,.115,bent?.292:.437,.082)
+   ball(fur,0,.201,0,.19,bent?.398:.48,.148)
+   ball(0xffabbb,0,.204,-.045,.115,bent?.292:.36,.082)
    if(bent){
     ball(fur,-.089,.323,-.049,.299,.162,.167,.16)
     ball(fur,-.17,.263,-.105,.163,.241,.143,-.32)
@@ -192,76 +219,48 @@ export function avatar(skin,faction,preview=false){
    ball(panda?ink:light,i*.028,.065,.015,.278,.277,.172)
    ball(panda?0x28263b:0x75322a,i*.039,.066,-.031,.191,.189,.105)
   }else{
-   pipe(fur,0,.081,0,.316,wolf?.387:.323,.237,0,0,cyl(9,.084))
-   pipe(wolf?0xa66a91:0xff96a0,0,.091,-.062,.194,wolf?.24:.205,.119,0,0,cyl(9,.064))
+   pipe(fur,0,.064,0,.289,wolf?.371:.326,.201,0,0,earTip)
+   pipe(wolf?0xa66a91:0xffa5aa,0,.074,-.059,.178,wolf?.24:.214,.108,0,0,earTip)
   }
-  finish(ear)
+  finish(ear,.008)
  }
- // Layered irises, warm sclera and two separate highlights stay legible at distance.
+ // Ink eyes with a colored crescent and two catchlights.
  for(let i of [-1,1]){
-  const eye=node(eyes,(dino?.198:.167)*i,0,panda||avi?-.37:dino?-.322:-.344)
+  const eye=node(eyes,(dino?.198:.165)*i,0,panda||avi?-.384:dino?-.328:-.369)
   eye.rotation.y=-i*(panda||avi?.21:dino?.405:.34)
-  const x=0,z=0
-  if(dino)eye.scale.set(1.13,1.09,.56)
-  else eye.scale.z=.62
-  const rot=(wolf||cat)?.18*i:-.07*i,h=wolf?.18:.206
-  ball(ink,x,.012,z,.19,h+.023,.074,rot)
-  ball(milk,x,0,z-.014,.177,h,.078,rot)
-  ball(ink,x-.02*i,0,z-.041,.148,h*.94,.056)
-  ball(s.eye,x-.02*i,-.009,z-.052,.132,h*.81,.053,0,0,stripe)
-  ball(ink,x-.021*i,.014,z-.068,.103,.133,.046)
-  ball(new T.Color(s.eye).lerp(new T.Color(0xffffff),.3),x-.021*i,-.063,z-.07,.063,.024,.012,0,0,stripe)
-  glint(x-.021*i+.019,.045,z-.091,.043)
-  glint(x-.021*i-.03,-.028,z-.087,.019)
-  if(cat||wolf)ball(wolf?0xbdc6e3:0x843617,x,.095,z-.047,.185,.04,.035,i*.35)
-  if(bun||dino)for(let n=0;n<2;n++)ball(ink,x+i*(.079-.02*n),.076+n*.019,z-.015,.054,.018,.023,(.58+n*.31)*i)
+  eye.scale.z=.64
+  const h=wolf?.158:dino?.166:.172,rot=wolf?.105*i:0
+  ball(ink,0,0,0,.161,h+.003,.087,rot)
+  ball(s.eye,0,-.008,-.018,.147,h-.023,.084,rot,0,stripe)
+  ball(0x1d192c,-.006*i,.011,-.046,.124,h-.019,.063,0,0,stripe)
+  glint(.018,.043,-.075,.043)
+  glint(-.026,-.032,-.078,.016)
+  if(bun||dino)ball(ink,i*.06,.06,-.015,.046,.016,.018,i*.68)
   finish(eye)
  }
- // A colored field jacket and matching shoulder tabs identify the faction.
- piece(coat,0,.267,0,.592,.59,.446,0,0,0,loft)
- piece(team,0,.338,-.055,.599,.283,.385,0,0,0,loft)
- piece(ink,0,.112,0,.602,.102,.455)
- piece(gold,0,.112,-.235,.119,.078,.018)
- piece(ink,0,.112,-.248,.074,.042,.008)
- piece(0xeadfc9,0,.307,-.249,.018,.278,.021)
- for(let i of [-1,1]){
-  piece(ink,i*.21,.307,-.187,.067,.388,.084,0,0,i*.19)
-  piece(metal,i*.166,.213,-.232,.112,.1,.062)
-  piece(0xadc3d5,i*.166,.22,-.266,.063,.022,.008)
-  piece(team,i*.25,.466,-.065,.121,.072,.254,0,0,-.22*i)
+ // Short bell-shaped jacket. The scarf and backpack carry the team colors.
+ piece(coat,0,.242,0,.604,.591,.464,0,0,0,loft)
+ piece(team,0,.27,.009,.607,.32,.466,0,0,0,loft)
+ piece(deep,0,.209,-.222,.024,.384,.032)
+ for(const i of [-1,1]){
+  piece(deep,i*.164,.131,-.205,.147,.143,.061)
+  piece(coat,i*.164,.154,-.218,.15,.085,.059)
+  ball(milk,i*.164,.153,-.248,.029,.029,.013)
  }
- // Patch on the back uses this character's actual portrait from the shared atlas.
- piece(ink,0,.282,.247,.51,.527,.248)
- piece(team,0,.277,.353,.465,.459,.081)
- piece(deep,0,.27,.401,.312,.315,.023)
- piece(0xffffff,0,.274,.415,.266,.266,1,0,0,0,crest(skin),sewn)
- for(let i of [-1,1]){
-  piece(0xf7f3d9,.183*i,.39,.402,.039,.093,.013)
-  piece(metal,.262*i,.234,.296,.071,.207,.11)
- }
- if(faction){
-  for(let i of [-1,1])piece(0xffe6bf,i*.028,.408,-.254,.092,.023,.022,0,0,i*.64)
- }else pipe(gold,.123,.358,-.25,.086,.017,.092,PI/2,PI,cyl(5))
- if(avi)for(let j=0;j<15;j++)ball(light,.291*cos(j*.419),.475,.242*sin(j*.419),.172,.164,.173)
- // Fold the scarf across the collar. Colors and the clasp remain visible from the front.
- ball(trim,0,.503,0,.727,.191,.61)
- ball(trim,.016,.48,-.216,.557,.161,.239,.184)
- ball(trim,-.077,.483,-.213,.485,.16,.218,-.22)
- ball(trim,-.263,.515,.169,.18,.17,.194)
- if(bun)piece(gold,-.14,.428,-.326,.11,.11,.11,0,PI,-.18,star)
- if(panda){
-  pipe(gold,-.128,.427,-.329,.105,.026,.105,PI/2)
-  ball(0x27e1a1,-.128,.427,-.342,.077,.077,.032)
- }
+ ball(gold,0,.303,-.244,.071,.071,.032)
+ piece(deep,0,.235,.227,.437,.422,.213,0,0,0,loft)
+ piece(team,0,.233,.306,.388,.355,.096)
+ piece(0xffffff,0,.235,.357,.246,.246,1,0,0,0,crest(skin),sewn)
+ ball(trim,0,.502,0,.728,.224,.607)
+ ball(trim,.008,.454,-.161,.597,.148,.313,.138)
+ ball(trim,-.263,.481,.169,.162,.159,.171)
+ if(bun||avi)piece(gold,-.136,.433,-.312,.106,.106,.077,0,PI,-.18,star)
+ if(panda)ball(0x75e0ab,-.137,.439,-.297,.097,.1,.066)
  if(dino){
-  ball(0xff6695,-.144,.438,-.324,.097,.098,.047)
-  for(let i of [-1,1])ball(0x7ed88a,-.144+.025*i,.482,-.339,.035,.066,.031,-i*.9)
+  ball(0xff5685,-.141,.433,-.3,.108,.108,.054)
+  for(let i of [-1,1])ball(0x7ed88a,-.14+.025*i,.482,-.322,.036,.063,.03,-i*.9)
  }
- if(wolf){
-  for(let i of [-1,1])piece(0x4cffff,-.14-.012*i,.425+i*.022,-.331,.026,.067,.013,0,0,-.6,soft,stripe)
-  piece(0x4cffff,-.14,.425,-.333,.059,.016,.012,0,0,.1,soft,stripe)
- }
- finish(torso)
+ finish(torso,.009)
  piece(trim,-.078,0,.116,.192,.074,.346,.07,-.61,-.12,loft)
  piece(trim,-.03,-.034,.132,.166,.059,.376,.29,-.27,.19,loft)
  finish(silk)
@@ -285,37 +284,16 @@ export function avatar(skin,faction,preview=false){
   }
  }
  finish(tail)
- // Separated arm segments and boots allow wrist follow-through and ankle roll.
- ball(ink,0,0,0,.552,.249,.396);finish(hips)
- for(let i of [-1,1]){
-  const thigh=node(hips,i*.147,0,0),shin=node(thigh,0,-.334,0),foot=node(shin,0,-.334,0)
-  legs.push({thigh,shin,foot,i})
-  ball(0x273550,0,-.167,0,.256,.454,.271)
-  piece(coat,i*.108,-.163,0,.061,.169,.19)
-  piece(trim,i*.144,-.156,.007,.017,.052,.132)
-  finish(thigh)
-  piece(ink,0,-.154,0,.214,.346,.23,0,0,0,loft)
-  piece(coat,0,-.148,-.001,.238,.16,.26,0,0,0,loft)
-  piece(metal,0,-.035,-.082,.215,.207,.152,0,0,0,loft)
-  piece(team,0,-.011,-.157,.124,.024,.016)
-  finish(shin)
-  piece(ink,0,-.012,-.043,.259,.205,.371,0,0,0,loft)
-  piece(coat,0,-.014,-.129,.265,.136,.238,0,0,0,loft)
-  piece(0xe6e4d8,0,-.101,-.049,.265,.057,.392)
-  for(let j=0;j<2;j++)piece(light,0,.059,-.122-.047*j,.123,.024,.022,.28)
-  finish(foot)
-  const upper=node(torso,i*.299,.433,0),lower=node(upper,0,-.266,0),hand=node(lower,0,-.255,0)
-  arms.push({upper,lower,hand,i})
-  ball(coat,0,-.091,0,.225,.369,.233)
-  piece(team,0,-.065,0,.24,.128,.25,0,0,0,loft)
-  piece(0xfffdec,0,-.075,0,.243,.026,.252,0,0,0,loft)
-  finish(upper)
-  piece(coat,0,-.113,0,.205,.304,.202,0,0,0,loft)
-  pipe(trim,0,-.196,0,.217,.056,.211)
-  finish(lower)
-  ball(ink,0,-.013,0,.194,.203,.185)
-  ball(metal,-i*.075,-.013,-.046,.077,.123,.086)
-  finish(hand)
+ const pawColor=panda?0x28283c:avi?0x703827:dino?0xff8fba:wolf?0xa3b0d9:milk
+ for(const i of [-1,1]){
+  const leg=node(hips,i*.147,0,0)
+  legs.push({leg,i})
+  piece(pawColor,0,-.164,0,.261,.47,.274,0,0,0,paw)
+  finish(leg,.011)
+  const arm=node(torso,i*.293,.376,0)
+  arms.push({arm,i})
+  piece(pawColor,0,-.159,0,.201,.479,.215,0,0,PI,paw)
+  finish(arm,.01)
  }
  const prop=node(torso,.076,.275,-.448)
  if(!preview){

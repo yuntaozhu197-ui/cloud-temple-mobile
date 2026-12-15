@@ -16,7 +16,7 @@ export function wardrobe(cfg,save){
  const tileStyle=document.createElement('style')
  tileStyle.textContent='.faceTile{background-image:url("'+$('crewAtlas').src+'")}'
  document.head.appendChild(tileStyle)
- let selected=cfg.skin,team=0,renderer,scene,camera,actor,callback,previous,frame,clock=0,last,pace=0,rotation=.415,drag
+ let selected=cfg.skin,team=0,renderer,scene,camera,actor,callback,previous,frame,clock=0,last,pace=0,rotation=.24,drag
  const dummy={x:0,z:0,y:0,yaw:0,pitch:0,eye:1.59,skid:0,vy:0,slot:0,deaths:0}
  function setup(){
   if(renderer)return
@@ -38,7 +38,7 @@ export function wardrobe(cfg,save){
   if(canvas.width!==Math.floor(w*scale)||canvas.height!==Math.floor(h*scale)){
    renderer.setSize(Math.floor(w*scale),Math.floor(h*scale),false)
    const a=w/h
-   camera.top=Math.max(1.29,.82/a)
+   camera.top=Math.max(1.26,.88/a)
    camera.bottom=-camera.top;camera.right=camera.top*a;camera.left=-camera.right
    camera.updateProjectionMatrix()
   }
@@ -64,7 +64,7 @@ export function wardrobe(cfg,save){
    actor?.dispose()
    actor=avatar(selected,team,true)
    scene.add(actor.group)
-   rotation=.415
+   rotation=.24
   }catch(e){
    console.error(e)
    const stage=canvas.parentElement
@@ -88,7 +88,7 @@ export function wardrobe(cfg,save){
   previous=document.activeElement
   team=Number(faction);callback=fn
   modal.hidden=false;menu.inert=overlay.inert=true
-  rotation=.415;drag=null
+  rotation=.24;drag=null
   speed(0);change(cfg.skin)
   if(actor)actor.age=0
   grid.children[selected].focus({preventScroll:true})

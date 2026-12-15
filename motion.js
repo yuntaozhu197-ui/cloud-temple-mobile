@@ -1,32 +1,19 @@
-import {sin,cos,PI,clamp,min,max,hypot} from './art.js'
+import {V,sin,cos,PI,clamp,min,max,hypot} from './art.js'
 const tau=2*PI
 const ease=t=>t*t*(3-2*t)
 const follow=(a,b,s,dt)=>a+(b-a)*(1-Math.exp(-s*dt))
 const angle=a=>Math.atan2(sin(a),cos(a))
 const mix=(a,b,t)=>a+(b-a)*t
 
-// A stance followed by a swinging foot. Both phases meet at the same position
-// and velocity. During stance the foot travels against ground motion.
-function footPath(phase,stance,span){
- if(phase<stance)return [span*(2*phase/stance-1),0,0]
- const t=(phase-stance)/(1-stance),lift=sin(PI*t),q=t*(1-t)
- const rollout=2*(1-stance)/stance*q*(1-2*t)*Math.exp(-8*q)
- return [span*(1-2*ease(t)+rollout),lift*lift*(1+.29*cos(PI*t)),lift*lift*(.06-.65*cos(PI*t))]
-}
-function bendLeg(leg,y,z,lift,pitch){
- const drop=max(.08,y-.13-lift),d=hypot(z,drop)
- const bend=Math.acos(clamp(d/.668,0,1))
- const hip=Math.atan2(-z,drop)+bend
- leg.thigh.rotation.x=hip
- leg.shin.rotation.x=-2*bend
- leg.foot.rotation.x=pitch-hip+2*bend
-}
-function reach(arm,x,y,z){
- const dx=x-arm.upper.position.x,dy=y-arm.upper.position.y
- const length=hypot(dx,dy,z),bend=Math.acos(clamp(length/.552))
- arm.upper.rotation.set(Math.atan2(hypot(dx,z),-dy)-bend,Math.atan2(-dx,-z),0,'YXZ')
- arm.lower.rotation.x=bend*2
- arm.lower.position.y=-.276;arm.hand.position.y=-.276
+const down=V(0,-1,0),reach=V()
+function hold(arm,prop,side,flat){
+ reach.set(side<0?-.087:.077,-.032,side<0?-.021:.179).applyQuaternion(prop.quaternion).add(prop.position)
+ reach.x=mix(reach.x,side*.23,flat)
+ reach.y=mix(reach.y,.83,flat)
+ reach.z=mix(reach.z,-.136,flat)
+ reach.sub(arm.position)
+ arm.scale.y=clamp((reach.length()+.069)/.399,.85,1.48)
+ arm.quaternion.setFromUnitVectors(down,reach.normalize())
 }
 export function pose(h,a,dt,t,previewSpeed){
  const yaw=a.yaw||0,first=h.x==null||a.deaths!==h.deaths||hypot(a.x-h.x,a.z-h.z)>2.4
@@ -57,35 +44,35 @@ export function pose(h,a,dt,t,previewSpeed){
  let target=speed>.28?Math.atan2(side*dir,max(.001,Math.abs(forward))):0
  if(Math.abs(target-h.legAngle)>PI*.6){target-=Math.sign(target)*PI;dir*=-1}
  h.legAngle=follow(h.legAngle,target,14,dt)
- const pace=(1.12+speed*.197)*(1-.13*duck)
+ const pace=(1.24+speed*.207)*(1-.15*duck)
  h.cycle=(h.cycle+dt*pace*clamp(speed/.88)*(1-slide)*(1-air))%1
- const span=mix(.195,.312,clamp(speed/5))*(1-.36*duck)*move
- const stance=clamp(2*span*pace/max(.1,speed),.2,.57)
- // Match the center of the planted-foot interval and let arms trail the hips.
- const phase=h.cycle*tau+PI*(.5-stance),weight=sin(phase),bounce=cos(phase*2),sidestep=clamp(side/5,-1,1)
- const swing=cos(phase-.14)*move*dir
+ const phase=h.cycle*tau,weight=sin(phase),swing=cos(phase)*move*dir
+ const sidestep=clamp(side/5,-1,1)
  const idle=sin(t*2.84+h.skin*.83),settle=1-move
- const sway=-.045*weight*move
- const height=.729+(.019*bounce-.017-.042*run)*move+(.041*(1-duck)+.006*idle)*settle-.393*duck-.091*slide
+ const stride=(.56+.36*run)*(1-.56*duck)*swing
+ const bounce=cos(phase*2)
+ const height=.399+move*((.038+.045*run)*weight*weight-.017)-.2*duck-.035*slide
  const fallen=a.dead?ease(clamp((3-a.dead)*2.65)):0
- h.body.rotation.x=-fallen*1.5
- h.body.position.set(sway-.046*sidestep,.23*fallen,.64*prone)
- h.hips.position.y=height
- h.hips.rotation.y=-h.legAngle-.072*swing
- h.hips.rotation.z=-.042*weight*move
- for(const leg of h.legs){
-  let [z,lift,pitch]=footPath((h.cycle+(leg.i>0?.5:0))%1,stance,span)
-  z=z*dir+.029*leg.i*settle+.076*duck
-  z=mix(z,leg.i>0?-.223:.202,air)
-  z=mix(z,leg.i>0?-.589:-.306,slide)
-  const rise=lift*(.137+.14*run)*move*(1-.39*duck)+air*(leg.i>0?.104:.177)
-  bendLeg(leg,height+leg.i*.147*sin(h.hips.rotation.z),z,rise,mix(pitch*move*dir+.21*air,.45,slide))
+ h.body.rotation.x=-fallen*1.53
+ h.body.position.set(-.038*weight*move-.046*sidestep,.36*fallen,.64*prone)
+ h.hips.position.set(0,mix(height,.166,prone),.1*prone)
+ h.hips.rotation.set(-1.47*prone,(-h.legAngle-.07*swing)*(1-prone),-.036*weight*move,'YXZ')
+ for(const {leg,i} of h.legs){
+  const lift=Math.max(0,-i*weight*dir)*move
+  let pitch=i*stride+.055*i
+  pitch=mix(pitch,i>0?.76:-.48,air)
+  pitch=mix(pitch,i>0?1.54:1.36,slide)
+  leg.rotation.x=mix(pitch,.11*i*move*weight,prone)
+  leg.rotation.z=i*mix(.04+.23*duck,.245,prone)
+  leg.scale.y=mix((1-.44*duck)*(1-.15*lift),1,slide+prone*(1-slide))
+  leg.position.y=(.05*lift-.019*duck)*(1-slide)*(1-prone)
  }
- h.torso.position.set(0,height+.013-.18*duck+.007*idle-.019*settle,slide*.075)
- h.torso.rotation.set(-(.065+.183*run)*move-.15*duck+.32*slide+.34*a.pitch,
-  .106*swing-.105*h.turn,.052*weight*move+sidestep*.11+.1*h.turn+.15*slide,'YXZ')
+ h.torso.position.set(0,height-.052*duck+.009*idle,slide*.06)
+ h.torso.rotation.set(-(.061+.155*run)*move-.25*duck+.56*slide+.14*a.pitch,
+  .082*swing-.089*h.turn,.053*weight*move+sidestep*.095+.09*h.turn+.12*slide,'YXZ')
+ h.head.position.y=mix(1.006-.19*duck+.008*idle,.923,prone)
  h.flash=max(0,h.flash-dt)
- h.head.rotation.set(.57*a.pitch+.13*run*move+.095*duck-.22*slide+.016*idle+.62*h.flash,
+ h.head.rotation.set(.61*a.pitch+.13*run*move+.19*duck-.32*slide+.016*idle+.62*h.flash,
   -.084*swing-.108*h.turn+.058*sin(t*1.54+h.skin)*settle,
   -.044*weight*move+.038*sin(t*2.22+h.skin)*settle-.11*h.turn,'YXZ')
  h.age=(h.age||0)+dt
@@ -93,7 +80,7 @@ export function pose(h,a,dt,t,previewSpeed){
  h.eyes.scale.y=1-.965*clamp(1-Math.abs(blink-.36)*13.8)
  for(let j=0;j<h.ears.length;j++){
   const sign=j===0?-1:1,elastic=h.skin===1?.19:.064
-  h.ears[j].rotation.z=-sign*((h.skin===1?.24:.35)+elastic*.4*idle+elastic*move*sin(phase*2+sign*.29))
+  h.ears[j].rotation.z=-sign*((h.skin===1?.24:.278)+elastic*.4*idle+elastic*move*sin(phase*2+sign*.29))
   h.ears[j].rotation.x=-(.055+elastic*(.62+run)*move*(1+cos(phase*2-.43)))
  }
  h.tail.rotation.y=.27*sin(t*3.9+h.skin)+.39*move*sin(phase-.7)-.43*h.turn
@@ -102,41 +89,19 @@ export function pose(h,a,dt,t,previewSpeed){
  h.silk.rotation.y=-.21-.2*run+.24*h.turn
  h.tip.rotation.x=.32*settle-.31*move+.19*sin(t*4)+.3*move*sin(phase*2-1.2)
  h.tip.rotation.y=.33*cos(t*3.1)+.37*weight*move
- h.prop.position.set(.062+.044*weight*move,.291+.031*bounce*move-.056*run,-.432+.037*h.flash+.047*run)
- h.prop.rotation.set(-.27*run+.45*h.flash+.055*bounce*move,-.16-.47*run+.068*weight*move,-.08*run)
- for(const arm of h.arms){
-  if(h.preview){
-   arm.upper.rotation.set(-.164-.38*run+arm.i*swing*(.55+.36*run),0,arm.i*(.185+.116*run+.035*idle))
-   arm.lower.rotation.x=.414+.64*run+.14*weight*arm.i*move
-  }else{
-   const left=arm.i<0,hand=left?-.035:.154
-   const v=arm.hand.position
-   v.set(0,-.085,hand).applyQuaternion(h.prop.quaternion).add(h.prop.position)
-   reach(arm,v.x,v.y,v.z)
-   v.x=v.z=0
-  }
- }
+ h.prop.position.set(.045+.034*weight*move,.243+.021*bounce*move-.034*run-.066*duck,-.43+.037*h.flash+.038*run)
+ h.prop.rotation.set(-.23*run+.35*h.flash+.052*bounce*move,-.16-.4*run+.064*weight*move,-.08*run)
  if(prone>.001){
-  // Pivot hips and chest separately so the face stays level on the ground.
-  h.hips.position.y=mix(height,.215,prone)
-  h.hips.position.z=.16*prone
-  h.hips.rotation.y*=1-prone;h.hips.rotation.x=-1.53*prone
-  h.torso.position.y=mix(h.torso.position.y,.28+.021*move*weight,prone)
-  h.torso.position.z=.2*prone
-  h.torso.rotation.x=mix(h.torso.rotation.x,-1.33+.16*a.pitch,prone)
-  h.head.rotation.x+=1.33*prone
-  h.tail.rotation.x+=1.36*prone
-  for(const leg of h.legs){
-   leg.thigh.rotation.x=mix(leg.thigh.rotation.x,-.075+.16*move*weight*leg.i,prone)
-   leg.thigh.rotation.z=leg.i*.22*prone
-   leg.shin.rotation.x=mix(leg.shin.rotation.x,-.31-.12*leg.i*move*weight,prone)
-   leg.foot.rotation.x=mix(leg.foot.rotation.x,.65,prone)
-  }
-  h.prop.position.x+=.31*prone;h.prop.position.y+=1.02*prone;h.prop.position.z-=.005*prone;h.prop.rotation.x+=1.33*prone
-  for(const arm of h.arms)if(!h.preview)reach(arm,arm.i*.19,.93+.05*arm.i*weight*move,-.17)
- }else{
-  h.hips.position.z=0;h.hips.rotation.x=0
-  for(const leg of h.legs)leg.thigh.rotation.z=0
+  h.torso.position.y=mix(h.torso.position.y,.295+.015*move*weight,prone)
+  h.torso.position.z=.23*prone
+  h.torso.rotation.x=mix(h.torso.rotation.x,-1.31+.13*a.pitch,prone)
+  h.head.rotation.x=mix(h.head.rotation.x,1.31+.54*a.pitch,prone)
+  h.tail.rotation.x+=1.35*prone
+  h.prop.position.x+=.416*prone;h.prop.position.y+=1.07*prone;h.prop.position.z+=.028*prone;h.prop.rotation.x+=1.31*prone
+ }
+ for(const {arm,i} of h.arms){
+  if(h.preview)arm.rotation.set(.045-i*swing*(.67+.34*run),0,i*(.188+.14*run+.04*idle))
+  else hold(arm,h.prop,i,prone)
  }
  h.shadow.visible=air<.66&&a.y<9.3
 }
