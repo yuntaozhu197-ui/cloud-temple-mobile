@@ -9,7 +9,7 @@ import {Sound} from './audio.js'
 import {view,display,watchDisplay,localDelta,reverseTurn} from './viewport.js'
 const $=id=>document.getElementById(id),menu=$('menu'),world=$('world'),hud=$('hud'),overlay=$('overlay'),touch=$('touch'),audio=new Sound(),ui=new HUD(hud)
 let mobile=matchMedia('(pointer:coarse)').matches||/Android|iPhone|iPod|iPad|Mobile/i.test(navigator.userAgent)||(navigator.maxTouchPoints>0&&innerWidth<innerHeight),field,match,mode='menu',dialog='',isLocked=false,tab=false,loading=false,stamp,raf
-let net=null,lowToggle=false,prone=false,fireIDs=new Set(),rightFire=null
+let net=null,lowToggle=false,prone=false,fireIDs=new Set(),mouseFire=false
 let cfg={skin:0,nick:0,gun:0,sens:100,volume:58,music:24,muted:false,quality:mobile?0:1,level:1}
 try{Object.assign(cfg,JSON.parse(localStorage.getItem('ashport-fps-2')||'{}'))}catch{}
 cfg.skin=skinId(cfg.skin)
@@ -43,7 +43,7 @@ function syncKit(){
 }
 function reset(){
  stance()
- fireIDs.clear();rightFire=null;lowToggle=false;$('lowT').setAttribute('aria-pressed','false');$('aimT').setAttribute('aria-pressed','false');keys.clear();tab=false;down=false;jx=jz=0;joyID=lookID=null;$('stick').style.transform=''
+ fireIDs.clear();mouseFire=false;lowToggle=false;$('lowT').setAttribute('aria-pressed','false');$('aimT').setAttribute('aria-pressed','false');keys.clear();tab=false;down=false;jx=jz=0;joyID=lookID=null;$('stick').style.transform=''
  c={fire:false,x:0,z:0,low:false,fast:false,aim:false,jump:false,prone:false,item:0}
 }
 reset()
@@ -85,7 +85,7 @@ function event(type,d){
  }
  if(type==='kill'&&d.t===match.me){
   field.replay.begin(match,d.a.id)
-  stance();c.aim=c.fire=false;fireIDs.clear();$('aimT').setAttribute('aria-pressed','false')
+  stance();c.aim=c.fire=c.tap=mouseFire=down=false;keys.delete('KeyF');fireIDs.clear();$('aimT').setAttribute('aria-pressed','false')
  }
  if(type==='slide'&&d===match.me){stance();c.low=false}
  if(type==='puff')field.arcade.burst(d)
@@ -99,10 +99,11 @@ function event(type,d){
  ui.event(match,type,d)
  audio.play(type,d,match.me)
  if(type==='shot')field.shot(d)
- if(type==='spawn'){field.replay.reset();stance();c.item=0;lowToggle=false;c.duckTap=false;$('lowT').setAttribute('aria-pressed','false');c.aim=false;c.fire=false;fireIDs.clear();$('aimT').setAttribute('aria-pressed','false')}
+ if(type==='spawn'){field.replay.reset();stance();c.item=0;lowToggle=false;c.duckTap=false;$('lowT').setAttribute('aria-pressed','false');c.aim=c.fire=c.tap=mouseFire=down=false;keys.delete('KeyF');fireIDs.clear();$('aimT').setAttribute('aria-pressed','false')}
  if(type==='gameover'){finish()}
 }
 function stop(){
+ pendingLock=false;clearTimeout(lockTimer)
  audio.playing(false);cancelAnimationFrame(raf);reset()
  if(document.pointerLockElement)document.exitPointerLock()
  touch.hidden=true
@@ -155,7 +156,7 @@ function settings(){
 }
 function help(){
  modal('help','操作说明',mobile?'<p>横屏游玩，左下摇杆移动，向前推到底冲刺。滑动右侧空白区域转动视角。</p><p>左右两侧都能按住开火，右侧开火键还可拖动瞄准。点准星开镜，蹲姿键切换蹲站。右下角趴下键再按一次起身。左下方两格道具各可用一次。冲刺时点蹲姿键滑铲，结束自动起身。</p><p>青色路标通往仓库长廊，橙色通往集装箱道。沿黄梯可上二楼或登顶。开局后武器锁定，联机菜单不会暂停比赛。</p>':
- [['前进 / 左右 / 后退','W　/　A D　/　X 或 ↓'],['下蹲 / 冲刺','按住 S　/　按住 Shift'],['趴下 / 起身','Z 切换'],['手榴弹 / 烟雾弹','G　/　H'],['射击','按住鼠标左键'],['开镜 / 关镜','单击右键开镜，再点一次关闭'],['换弹 / 跳跃','R　/　空格'],['滑铲','冲刺时轻按 S，结束自动站起'],['上楼 / 登顶','沿黄色楼梯前进'],['两侧路线','青色长廊 / 橙色箱道'],['查看战绩','按住 Tab'],['游戏菜单 / 释放鼠标','Esc 或 P']].map(a=>'<div class="row">'+a[0]+'<b>'+a[1]+'</b></div>').join(''),[['知道了',closeDialog]])
+ [['前进 / 左右 / 后退','W　/　A D　/　X 或 ↓'],['下蹲 / 冲刺','按住 S　/　按住 Shift'],['趴下 / 起身','Z 切换'],['手榴弹 / 烟雾弹','G　/　H'],['射击','左键或 F，按住连续射击'],['开镜 / 关镜','单击右键或 Q 切换'],['鼠标未锁定时','拖动转向，按 L 重试锁定'],['换弹 / 跳跃','R　/　空格'],['滑铲','冲刺时轻按 S，结束自动站起'],['上楼 / 登顶','沿黄色楼梯前进'],['两侧路线','青色长廊 / 橙色箱道'],['查看战绩','按住 Tab'],['游戏菜单 / 释放鼠标','Esc 或 P']].map(a=>'<div class="row">'+a[0]+'<b>'+a[1]+'</b></div>').join(''),[['知道了',closeDialog]])
 }
 function rules(){
  modal('rules','对局规则','<p>蓝队与红队各 4 人，争夺中转广场。首发武器整局锁定，复活后仍使用同一把。</p><p>只有一队在圈内时，该队立即累计占领时间。多人同时驻守不会加速。圈内无人或双方都在时，两队都停表，已累积的时间保留。</p><p>先累计 <b>45 秒</b>的队伍获胜。到 <b>3 分钟</b>时占领更久的一队获胜，时长完全相同则双方均未获胜。</p><p>阵亡后 3 秒复活，脱离伤害后会自动恢复生命。左侧蓝队，右侧红队。每次出生获得手榴弹和烟雾弹各一枚，复活时补满。连续淘汰 3、5、10 人触发徽章，阵亡后连击清零。</p>',[['知道了',closeDialog]])
@@ -188,10 +189,10 @@ document.addEventListener('fullscreenchange',()=>{
  if(guarded&&!document.fullscreenElement&&mode==='play')pause()
 })
 function guardBack(){
- if(guarded&&!history.state?.gameGuard)try{history.pushState({gameGuard:true},'')}catch{}
+ if((guarded||!mobile&&mode==='play')&&!history.state?.gameGuard)try{history.pushState({gameGuard:true},'')}catch{}
 }
 addEventListener('popstate',()=>{
- if(!guarded||history.state?.gameGuard)return
+ if(history.state?.gameGuard||!guarded&&(mobile||mode!=='play'))return
  if(closePicker())return
  if(locker.visible()){locker.close();return}
  if(mode==='play')pause()
@@ -226,14 +227,24 @@ document.addEventListener('click',firstInteraction,true)
 function activate(){
  guardBack();audio.setup();save();requestWide()
 }
-function lock(){
- if(mobile||document.pointerLockElement===world)return
- const fallback=()=>{if(mode==='play')notice('鼠标未锁定，按住鼠标拖动转向，或按 P 暂停后继续',4600)}
- try{let p=world.requestPointerLock();p?.catch(fallback)}catch{fallback()}
+// Pointer lock improves camera movement, but never gates a game action.
+let pendingLock=false,dragMode=false,lockTimer
+function lockDenied(){
+ if(!pendingLock)return
+ clearTimeout(lockTimer);pendingLock=false;dragMode=true
+ if(mode==='play'&&!isLocked)notice('拖动转向 · 左键或 F 开火 · 按 L 重试锁定',2450)
+}
+document.addEventListener('pointerlockerror',lockDenied)
+function lock(retry=false){
+ if(retry)dragMode=false
+ if(pendingLock||dragMode||document.pointerLockElement===world||mode!=='play')return
+ pendingLock=true
+ lockTimer=setTimeout(lockDenied,1800)
+ try{world.requestPointerLock()?.catch(lockDenied)}catch{lockDenied()}
 }
 function resume(){
  activate();audio.playing(true);mode='play';dialog='';overlay.hidden=true;menu.hidden=true
- touch.hidden=!mobile;world.hidden=hud.hidden=false;reset();lock();stamp=performance.now();raf=requestAnimationFrame(tick)
+ touch.hidden=!mobile;world.hidden=hud.hidden=false;reset();guardBack();if(!mobile)lock(true);stamp=performance.now();raf=requestAnimationFrame(tick)
 }
 function beginField(o){
  closePicker()
@@ -241,7 +252,7 @@ function beginField(o){
  if(loading)return
  loading=true;ui.clear()
  world.hidden=hud.hidden=false;menu.hidden=true;overlay.hidden=true
- mode=o?'loading':'play';if(!o)lock();reset()
+ mode=o?'loading':'play';dragMode=false;if(!o&&!mobile)lock();reset()
  try{
  if(!field)field=new Field(world,event)
  match=field.match
@@ -261,10 +272,9 @@ function beginField(o){
 }
 function start(){activate();beginField(null)}
 function enterGame(){
- guardBack()
  clearTimeout(noteID);$('note').hidden=true
- audio.playing(true,true);mode='play';touch.hidden=!mobile;cancelAnimationFrame(raf)
- if(net&&!mobile&&!isLocked)notice('点击画面控制视角',3000)
+ audio.playing(true,true);mode='play';guardBack();touch.hidden=!mobile;cancelAnimationFrame(raf)
+ if(net&&!mobile&&!isLocked)notice('单击右键开镜 · 左键开火',2200)
  stamp=performance.now();raf=requestAnimationFrame(tick)
 }
 wireLobby({cfg,locker,save,modal,notice,connect:n=>net=n,back,prepare:beginField,live:enterGame,activate})
@@ -275,6 +285,7 @@ function tick(now){
  c.z=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyX')||keys.has('ArrowDown'))+jz
  c.fast=keys.has('ShiftLeft')||keys.has('ShiftRight')||jz>.9
  c.prone=prone
+ c.fire=mouseFire||keys.has("KeyF")||fireIDs.size>0
  c.low=lowToggle||keys.has('KeyS')||keys.has('KeyC')||keys.has('ControlLeft')
  if(keys.has('ArrowLeft'))match.me.yaw-=dt*2
  if(keys.has('ArrowRight'))match.me.yaw+=dt*2
@@ -300,11 +311,26 @@ function look(dx,dy){
 }
 document.addEventListener('pointerlockchange',()=>{
  let prev=isLocked;isLocked=document.pointerLockElement===world
- if(prev&&!isLocked&&mode==='play')pause()
+ if(isLocked){
+  clearTimeout(lockTimer);pendingLock=dragMode=false
+  if(mode!=='play'){document.exitPointerLock();return}
+  $('note').hidden=true
+ }else if(prev&&mode==='play')pause()
 })
 addEventListener('blur',pause)
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
-addEventListener('contextmenu',e=>e.preventDefault())
+// Keep browser gestures off the play area. Leave page scrolling and normal
+// keyboard shortcuts alone while the player is in a menu.
+function blockGesture(e){
+ if(mode==='play'&&e.cancelable)e.preventDefault()
+}
+for(const type of ['wheel','touchstart','touchmove','contextmenu','dragstart','auxclick','selectstart','dblclick']){
+ world.addEventListener(type,blockGesture,{passive:false})
+ touch.addEventListener(type,blockGesture,{passive:false})
+}
+for(const type of ['pointerdown','pointerup','mousedown','mouseup']){
+ addEventListener(type,e=>{if(e.button===3||e.button===4)blockGesture(e)},true)
+}
 addEventListener('keydown',e=>{
  if(!$('picker').hidden){if(e.code==='Escape'){e.preventDefault();closePicker()}return}
  if(locker.visible()){if(e.code==='Escape'){e.preventDefault();locker.close()}return}
@@ -313,13 +339,20 @@ addEventListener('keydown',e=>{
  if(e.code==='Enter'&&!dialog&&mode==='menu'&&e.target===document.body)start()
  return
  }
+ if(e.code==='BrowserBack'||e.code==='BrowserForward'||e.altKey&&['ArrowLeft','ArrowRight'].includes(e.code)){
+  e.preventDefault();return
+ }
  if(e.ctrlKey&&e.code==='KeyW')e.preventDefault()
- if(['Space','Tab','KeyQ','KeyR','ControlLeft','KeyW','KeyA','KeyD','KeyS','KeyC'].includes(e.code))e.preventDefault()
+ if(e.altKey||e.metaKey)return
+ if(['Space','Tab','KeyQ','KeyF','KeyL','KeyR','ControlLeft','KeyW','KeyA','KeyD','KeyS','KeyC'].includes(e.code))e.preventDefault()
  keys.add(e.code)
  if(e.repeat)return
  switch(e.code){
  case 'Escape':case 'KeyP':pause();break
  case 'Tab':tab=true;break
+ case 'KeyQ':toggleAim();break
+ case 'KeyF':if(!match.me.dead)c.tap=true;break
+ case 'KeyL':lock(true);break
  case 'KeyS':case 'KeyC':case 'ControlLeft':stance();c.duckTap=true;break
  case 'KeyZ':toggleFlat();break
  case 'KeyG':useKit('frag');break
@@ -335,18 +368,25 @@ function toggleAim(){
  $('aimT').setAttribute('aria-pressed',String(c.aim))
 }
 world.addEventListener('mousedown',e=>{
- if(mode!=='play'||mobile)return
- if(!isLocked){lock();$('note').hidden=true;if(net&&e.button!==2)return}
- if(e.button===0){c.fire=c.tap=true}
- if(e.button===2)toggleAim()
+ if(mode!=='play'||e.sourceCapabilities?.firesTouchEvents)return
+ e.preventDefault()
+ if(e.button!==0&&e.button!==2)return
+ // Process the click before requesting lock, including the first online click.
  down=true
+ if(e.button===0&&!match.me.dead)mouseFire=c.tap=true
+ if(e.button===2)toggleAim()
+ if(!isLocked&&!dragMode){$('note').hidden=true;lock()}
 })
 addEventListener('mouseup',e=>{
- if(mobile)return
- if(e.button===0)c.fire=false
- down=!!e.buttons
+ if(e.sourceCapabilities?.firesTouchEvents)return
+ if(e.button===0)mouseFire=false
+ down=!!(e.buttons&3)
+},true)
+document.addEventListener('mousemove',e=>{
+ if(e.sourceCapabilities?.firesTouchEvents)return
+ if(!isLocked&&down&&!(e.buttons&3))down=mouseFire=false
+ if(isLocked||down)look(e.movementX,e.movementY)
 })
-document.addEventListener('mousemove',e=>{if(!mobile&&(isLocked||down))look(e.movementX,e.movementY)})
 function pad(e){
  let r=$('pad').getBoundingClientRect()
  let [dx,dy]=localDelta(e.clientX-r.left-r.width*.5,e.clientY-r.top-r.height*.5)
@@ -361,8 +401,8 @@ function touchStart(e){
  el.setPointerCapture(e.pointerId)
  switch(el.dataset.act){
  case 'fire':
- fireIDs.add(e.pointerId);c.fire=c.tap=true
- if(el.id==='fireT'){rightFire=e.pointerId;oldX=e.clientX;oldY=e.clientY;lookID=rightFire}
+ fireIDs.add(e.pointerId);c.tap=true
+ if(el.id==='fireT'){oldX=e.clientX;oldY=e.clientY;lookID=e.pointerId}
  break
  case 'aim':toggleAim();break
  case 'low':if(!match.me.skid){stance(!lowToggle,false);c.duckTap=lowToggle}break
@@ -382,7 +422,7 @@ addEventListener('pointermove',e=>{
 function lift(e){
  if(e.pointerId===joyID){joyID=null;jx=jz=0;$('stick').style.transform=''}
  if(e.pointerId===lookID)lookID=null
- if(fireIDs.delete(e.pointerId))c.fire=fireIDs.size>0
+ fireIDs.delete(e.pointerId)
 }
 addEventListener('pointerup',lift);addEventListener('pointercancel',lift);addEventListener('lostpointercapture',lift)
 for(let i=0;i<guns.length;i++)$('w'+i).onclick=()=>{cfg.gun=i;save()}

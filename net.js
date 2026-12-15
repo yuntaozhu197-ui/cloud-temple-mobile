@@ -132,7 +132,8 @@ export class Net{
  let mask=+c.fast|+c.low<<1|+c.aim<<2|+c.fire<<3|+c.jump<<4|+c.load<<5|+c.tap<<6|+c.duckTap<<7|+!!c.prone<<8|(c.item||0)<<9
  let key=mask+':'+Math.round(c.x*20)+':'+Math.round(c.z*20)
  if(!force&&now-this.sent<26&&this.lastCmd===key)return
- if(this.ws.bufferedAmount>4096&&!c.item&&!c.jump&&!c.duckTap)return
+ if(this.ws.bufferedAmount>4096&&!c.item&&!c.jump&&!c.duckTap&&!c.tap&&this.sentFire===c.fire)return
+ this.sentFire=c.fire
  if(c.jump)this.jumped=now
  if(c.item)this.lastItem=now
  if(c.load)this.justLoaded=now

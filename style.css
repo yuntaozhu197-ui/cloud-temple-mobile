@@ -17,6 +17,7 @@ svg{width:1.32em;height:1.32em;vertical-align:middle;fill:none;stroke:currentCol
 canvas,.screen,.cover,.veil,#touch{position:absolute;inset:0;height:100%;width:100%}
 #hud,#touch{pointer-events:none}
 #world{cursor:crosshair}
+#world,#touch{touch-action:none;overscroll-behavior:none;-webkit-user-drag:none}
 .cover{object-fit:cover;object-position:63% 44%}
 .veil{background:linear-gradient(90deg,#050f18a6,transparent 63%),linear-gradient(0deg,#060d14df,transparent 20%,transparent 85%,#07111844)}
 .edge{position:absolute;display:flex;align-items:center;justify-content:space-between;left:max(var(--edge),var(--safeL));right:max(var(--edge),var(--safeR))}
