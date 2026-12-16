@@ -1,6 +1,6 @@
 import {V,PI,clamp,min,max,abs,hypot,cos,sin} from './art.js'
 import {colors} from './scene.js'
-import {walls,zonesize,stairs,halfWidth,halfDepth,sideLanes} from './map.js'
+import {zonesize,halfWidth,halfDepth,sideLanes} from './map.js'
 import {guns} from './weapons.js'
 import {TEAM,sides} from './rules.js'
 import {canSee,GOAL} from './match.js'
@@ -58,7 +58,7 @@ export class HUD{
  if(type==='hurt')this.damage.push({time:t,ang:Math.atan2(d.x-g.me.x,g.me.z-d.z)})
  if(type==='spawn'&&(!d||d.id===g.me.id)){this.damage=[];this.hit=this.kill=this.killer=null}
  }
- radarMap(){
+ radarMap({walls,stairs,theme}){
  if(this.map)return this.map
  let map=this.map=document.createElement('canvas')
  map.width=(halfWidth+1)*20;map.height=(halfDepth+1)*20
@@ -66,8 +66,8 @@ export class HUD{
  cx.fillStyle='#233645';cx.fillRect(-halfWidth,-halfDepth,2*halfWidth,2*halfDepth)
  for(const {sign,color} of sideLanes){
   cx.fillStyle='#'+color.toString(16)+'80'
-  cx.fillRect(28.5*sign-.75,-29.6,1.5,59.2)
-  for(let z of [-27.8,-11.1,0,11.1,27.8])cx.fillRect(sign*5,z-.48,sign*23.5,.96)
+  cx.fillRect(36.5*sign-.75,-39,1.5,78)
+  for(let z of [-35,-11.1-theme.dz,0,11.1+theme.dz,35])cx.fillRect(sign*5,z-.48,sign*31.5,.96)
  }
  for(let o of walls)if(o.y<1.6){
  cx.fillStyle=o.h>1.62?'#8394a0':'#536575';cx.fillRect(o.l,o.f,o.w,o.d)
@@ -208,9 +208,9 @@ export class HUD{
  c.save();c.translate(W-radarRight-radarSize/2,radarY+radarSize/2);c.scale(radarSize/162,radarSize/162)
  shape(c,0,0,80,'#07131cdc');shape(c,0,0,81,'#c7d6e794',true)
  c.save();c.beginPath();c.arc(0,0,79,0,2*PI);c.clip()
- let m=2.1
+ let m=1.59
  c.rotate(-p.yaw);c.translate(-p.x*m,-p.z*m)
- c.drawImage(this.radarMap(),-(halfWidth+1)*m,-(halfDepth+1)*m,2*(halfWidth+1)*m,2*(halfDepth+1)*m)
+ c.drawImage(this.radarMap(g.arena),-(halfWidth+1)*m,-(halfDepth+1)*m,2*(halfWidth+1)*m,2*(halfDepth+1)*m)
  shape(c,z.x*m,z.z*m,zonesize*m,cc+'44');shape(c,z.x*m,z.z*m,zonesize*m,cc,true)
  for(let a of g.actors){
  if(!a.id||a.dead||a.team&&!los[a.id])continue
@@ -225,9 +225,9 @@ export class HUD{
  text(ping,W-radarRight-radarSize/2,radarY+radarSize+15,touch?18:14,g.ping>150?gold:'#9dffd8','center',num)
  }
  if(!p.dead&&g.aim<.6){
- let hint=p.skid?'滑铲':p.prone?'趴下':p.y>=8.6?'屋顶':p.y>=4.2?'二楼':t<5?sides[p.faction]:''
- if(!p.skid&&!p.prone&&abs(p.x)>25.8&&p.y<3)hint=sideLanes[p.x>0?1:0].name
- if(!p.skid&&!p.prone&&stairs.some(s=>Math.abs(p.x-s.x)<3&&Math.abs(p.z-s.start)<3.5&&Math.abs(p.y-s.lo)<1.25))hint=p.y>3?'沿黄梯登顶':'沿黄梯上楼'
+ let hint=p.skid?'滑铲':p.prone?'趴下':p.y>=8.6?'屋顶':p.y>=4.2?'二楼':t<5?sides[p.faction]+' · '+g.arena.theme.name:''
+ if(!p.skid&&!p.prone&&abs(p.x)>25.8&&p.y<3)hint=g.arena.theme.lanes[p.x>0?1:0]
+ if(!p.skid&&!p.prone&&g.arena.stairs.some(s=>Math.abs(p.x-s.x)<3&&Math.abs(p.z-s.start)<3.5&&Math.abs(p.y-s.lo)<1.25))hint=p.y>3?'沿黄梯登顶':'沿黄梯上楼'
  if(hint){
   let w=hint.length*19+35
   path(c,'#081520bc',X-w/2,H-132,X+w/2,H-132,X+w/2-9,H-103,X-w/2+9,H-103)

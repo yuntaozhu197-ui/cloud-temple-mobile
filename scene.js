@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {V,clamp,PI,sin,cos,max,min,R,rand,materials,sky,paint} from './art.js'
-import {buildMap,points} from './map.js'
+import {buildMap,points,layout} from './map.js'
 import {viewWeapon,guns} from './actors.js'
 import {avatar} from './avatars.js'
 import {pose} from './motion.js'
@@ -11,15 +11,14 @@ import {Replay} from './replay.js'
 import {Match} from './match.js'
 export const colors=['#40c7ff','#ff5954','#ffba36']
 export class Field {
- constructor(canvas,event){
+ constructor(canvas,event,id=0){
  let renderer=this.renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false})
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap
  renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;renderer.autoClear=false
  let scene=this.scene=new T.Scene()
- let camera=this.camera=new T.PerspectiveCamera(70,innerWidth/innerHeight,.048,205)
+ let camera=this.camera=new T.PerspectiveCamera(70,innerWidth/innerHeight,.048,250)
  camera.rotation.order='YXZ'
- this.mat=materials();this.light=sky(scene)
- this.weather=buildMap(scene,this.mat)
+ this.mat=materials();this.event=event
  this.meshes=[];this.cast=Array(COUNT).fill(null)
  this.bounds=new T.Frustum();this.viewproj=new T.Matrix4();this.ball=new T.Sphere(V(),1.8)
  this.replay=new Replay();this.arcade=new Arcade(scene);this.toss=0
@@ -37,7 +36,30 @@ export class Field {
  this.bulletMat=new T.MeshBasicMaterial({color:0xffcc6d,transparent:true,opacity:.7,depthWrite:false,blending:T.AdditiveBlending})
  this.debris=new T.BoxGeometry(.036,.046,.035)
  this.chip=new T.MeshBasicMaterial({color:0x857c6a})
- this.match=new Match(event);this.sway=0;this.roll=0;this.active=-1;this.lastTime=-1
+ this.setMap(id);this.sway=0;this.roll=0;this.active=-1;this.lastTime=-1
+ }
+ setMap(id){
+  if(this.match?.arena.id===id)return
+  if(this.level){
+   this.scene.remove(this.level)
+   const shared=new Set(Object.values(this.mat)),discard=new Set()
+   this.level.traverse(obj=>{
+    if(!obj.isSprite&&obj.geometry)discard.add(obj.geometry)
+    if(obj.material&&!shared.has(obj.material)){
+     discard.add(obj.material)
+     if(obj.material.map)discard.add(obj.material.map)
+    }
+   })
+   this.light.shadow.dispose()
+   for(const resource of discard)resource.dispose()
+  }
+  const arena=layout(id),group=this.level=new T.Group()
+  this.light=sky(group,arena.theme)
+  this.scene.background=group.background;this.scene.fog=group.fog
+  this.weather=buildMap(group,this.mat,arena)
+  this.scene.add(group)
+  this.match=new Match(this.event,arena)
+  this.renderer.shadowMap.needsUpdate=true
  }
  dress(){
   this.viewer=-1

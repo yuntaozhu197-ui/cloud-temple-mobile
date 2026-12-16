@@ -37,7 +37,7 @@ function pop(g,q,direct){
   if(t===direct){g.damage(a,t,t.hp,false,comet?2:1);continue}
   const dx=t.x-q.x,dy=t.y+t.eye*.61-q.y,dz=t.z-q.z,d=max(.001,hypot(dx,dy,dz))
   const size=comet?6.5:6
-  if(d>=size||trace(q.x,q.y,q.z,dx/d,dy/d,dz/d,d)<d-.07)continue
+  if(d>=size||trace(q.x,q.y,q.z,dx/d,dy/d,dz/d,d,g.arena.walls)<d-.07)continue
   g.damage(a,t,Math.round((comet?165:148)*min(1,(size-d)/(size-1.65))),false,comet?2:1)
  }
 }
@@ -50,7 +50,7 @@ export function advanceItems(g,dt){
   if(!q.rest){
    if(!comet)q.vy-=20*dt
    const speed=hypot(q.vx,q.vy,q.vz)||1,dx=q.vx/speed,dy=q.vy/speed,dz=q.vz/speed
-   const range=speed*dt,d=trace(q.x,q.y,q.z,dx,dy,dz,range+.08),wall=d<range+.079
+   const range=speed*dt,d=trace(q.x,q.y,q.z,dx,dy,dz,range+.08,g.arena.walls),wall=d<range+.079
    let step=wall?max(0,d-.08):range
    if(q.kind!=='smoke')for(const t of g.actors){
     if(t.team===g.actors[q.owner].team||t.dead||t.pass>0)continue
@@ -70,7 +70,7 @@ export function advanceItems(g,dt){
    q.x+=step*dx;q.y+=step*dy;q.z+=step*dz
    if(wall){
     if(comet)q.life=0
-    else if(q.vy<0&&trace(q.x,q.y,q.z,0,-1,0,.18)<.175)q.rest=true
+    else if(q.vy<0&&trace(q.x,q.y,q.z,0,-1,0,.18,g.arena.walls)<.175)q.rest=true
     else{q.vx=q.vz=0;q.vy=-1}
    }
   }

@@ -288,7 +288,7 @@ export function avatar(skin,faction,preview=false){
  for(const i of [-1,1]){
   const leg=node(hips,i*.147,0,0)
   legs.push({leg,i})
-  piece(pawColor,0,-.164,0,.261,.47,.274,0,0,0,paw)
+  piece(cat?fur:pawColor,0,-.164,0,.261,.47,.274,0,0,0,paw)
   finish(leg,.011)
   const arm=node(torso,i*.293,.376,0)
   arms.push({arm,i})

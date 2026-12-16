@@ -126,3 +126,33 @@
  #pickGrid.weapons span{justify-content:center}
  #pickClose{height:30px}
 }
+
+#chooseMap{display:flex;color:var(--gold);background:linear-gradient(90deg,#091824dc,#091824ad);border:1px solid #ffc4638c;gap:.65em;padding:0 1em;white-space:nowrap}
+#chooseMap b{color:white}
+#chooseMap:hover,#roomMap:enabled:hover,#entryMap:hover{background:#684521}
+#roomMap,#entryMap{padding:.4em .88em;background:#ffb52d14;border:1px solid #ffb52d61;font-size:14px;font-weight:700;letter-spacing:.04em;color:var(--gold);vertical-align:middle}
+#roomMap{margin-left:1.1em}
+#roomMap:disabled{cursor:default;border-color:transparent;color:#cfe5ef}
+#overlay[data-dialog=end] #buttons{max-width:450px;flex-wrap:nowrap}
+#overlay[data-dialog=end] #buttons button{min-width:0;white-space:nowrap}
+.pickPanel:has(.mapGrid){width:min(94vw,1120px);padding:clamp(10px,3dvh,30px) 2.2vw}
+#pickGrid.mapGrid{grid-template-columns:repeat(5,minmax(0,1fr));gap:clamp(5px,1vw,15px)}
+.mapGrid button{position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;aspect-ratio:344/512;width:100%;max-height:66dvh;padding:8% 7%;background-size:100% 100%,500% 100%;border:1px solid #b7dbff52;text-align:left;text-shadow:0 2px 6px #03080a}
+.mapGrid i{position:absolute;top:6%;left:9%;font:italic 900 clamp(13px,1.6vw,21px) Arial}
+.mapGrid b{font-size:clamp(13px,1.84vw,23px);white-space:nowrap}
+.mapGrid small{font-size:clamp(9px,1.04vw,13px);margin-top:.53em;color:#c2ced6}
+.mapGrid button[aria-pressed=true],.mapGrid button:hover{outline:2px solid var(--gold);outline-offset:-2px;color:var(--gold)}
+.mapGrid button[aria-pressed=true]:after{content:'已选';position:absolute;right:0;top:0;color:#141f2b;background:var(--gold);font-size:clamp(11px,1.2vw,14px);padding:.32em .7em;font-weight:800;text-shadow:none}
+@media(max-width:720px),(max-height:440px){
+ #chooseMap{min-height:34px;font-size:12px;gap:.42em;padding:0 .7em}
+ #roomMap,#entryMap{font-size:12px;padding:.39em .67em}
+ #roomMap{margin-left:.7em}
+ .bottomActions{justify-content:flex-start}
+ #overlay[data-dialog=network] #body p.tip{display:block;margin:3px 0}
+}
+@media(max-width:619px){
+ .mapGrid small{display:none}
+ #overlay[data-dialog=room] h2{font-size:17px}
+ #roomMap{font-size:11px}
+ #chooseMap svg{display:none}
+}

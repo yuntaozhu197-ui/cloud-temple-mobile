@@ -134,8 +134,8 @@ async function test(){
   }
   const input=()=>{
     const ms=last(a)[0]
-    live[1].send([0,ms<3350?1:ms<4180?0:-1,0,0,ms<3350?1:0])
-    live[0].send([0,ms<800?0:ms<4270?1:ms<5200?0:-1,Math.PI,0,1])
+    live[1].send([0,ms<4750?1:ms<5580?0:-1,0,0,ms<4750?1:0])
+    live[0].send([0,ms<800?0:ms<5670?1:ms<6600?0:-1,Math.PI,0,1])
     live[2].send([0,0,0,0,2])
     live[3].send([0,0,Math.PI,0,256])
     live[4].send([0,0,0,0,ms<680?1024:0])
@@ -144,9 +144,9 @@ async function test(){
   try{
     await deadline(()=>last(a)[0]>550,'running')
     live[7].send([0,0,0,0,64])
-    await deadline(()=>last(a)[0]>6200,'6 s movement',8000)
+    await deadline(()=>last(a)[0]>7600,'movement to extended center',10000)
   }finally{clearInterval(moving)}
-  const subset=live.map(c=>c.frames.filter(f=>f.value[0]<=6000))
+  const subset=live.map(c=>c.frames.filter(f=>f.value[0]<=7400))
   const reference=subset[0].map(f=>f.value)
   for(const frames of subset){
     assert.deepEqual(frames.map(f=>f.value),reference)

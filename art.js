@@ -104,10 +104,11 @@ export function materials(){
  })})
  return m
 }
-export function sky(scene){
+export function sky(scene,theme){
+ const {sky,fog,sun}=theme
  let skyMesh=new T.Mesh(new T.SphereGeometry(170,46,26),new T.ShaderMaterial({
- side:T.BackSide,depthWrite:false,vertexShader:`varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
- fragmentShader:`varying vec3 v;
+ uniforms:{zenith:{value:new T.Color(sky)},haze:{value:new T.Color(fog)}},side:T.BackSide,depthWrite:false,vertexShader:`varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+ fragmentShader:`varying vec3 v;uniform vec3 zenith,haze;
  float hash(vec2 p){p=fract(p*vec2(.1031,.11369));p+=dot(p,p.yx+19.19);return fract((p.x+p.y)*p.x);}
  float n(vec2 p){
  vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
@@ -117,17 +118,17 @@ export function sky(scene){
  vec3 s=normalize(vec3(.48,.61,-.85));float sun=max(dot(d,s),0.);
  vec2 uv=d.xz/(h+.105)*2.4;
  float c=n(uv)*.45+n(uv*2.12)*.24+n(uv*4.73)*.14+n(uv*9.1)*.09+n(uv*17.)*.05+n(uv*34.)*.03;
- vec3 col=mix(vec3(.79,.68,.51),vec3(.115,.238,.355),pow(h,.53));
- col=mix(col,mix(vec3(.87,.8,.67),vec3(.13,.172,.21),smoothstep(.38,.78,c)),smoothstep(.31,.6,c)*smoothstep(.055,.27,h));
+ vec3 col=mix(haze,zenith,pow(h,.53));
+ col=mix(col,mix(haze*1.2,zenith*.7,smoothstep(.38,.78,c)),smoothstep(.31,.6,c)*smoothstep(.055,.27,h));
  col+=vec3(1.,.61,.27)*(pow(sun,6.)*.39+pow(sun,48.)*.55+pow(sun,620.)*1.6+pow(sun,3400.)*4.);
  gl_FragColor=vec4(col,1.);
  #include <colorspace_fragment>
  }`}))
  skyMesh.renderOrder=-10;scene.add(skyMesh)
- scene.background=new T.Color(0xbba991);scene.fog=new T.FogExp2(0xd6bea2,.0124)
- let light=new T.DirectionalLight(0xffda99,3.13);light.position.set(29,38,-51);scene.add(light)
+ scene.background=new T.Color(fog);scene.fog=new T.FogExp2(fog,.0095)
+ let light=new T.DirectionalLight(sun,sky===0x1d1552?1.65:2.75);light.position.set(42,55,-74);scene.add(light)
  light.castShadow=true;light.shadow.mapSize.set(3072,3072)
- Object.assign(light.shadow.camera,{near:4,far:128,left:-45,right:45,top:39,bottom:-39});light.shadow.camera.updateProjectionMatrix()
+ Object.assign(light.shadow.camera,{near:4,far:188,left:-67,right:67,top:52,bottom:-52});light.shadow.camera.updateProjectionMatrix()
  light.shadow.bias=-.00026;light.shadow.normalBias=.032
  scene.add(new T.HemisphereLight(0xb8dbff,0xb7a490,1.97))
  return light

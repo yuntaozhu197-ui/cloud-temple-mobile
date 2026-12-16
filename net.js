@@ -55,7 +55,7 @@ export class Net{
  let slots=this.order.map(i=>o.slots[i])
  g.start(slots[0].gun,1,slots[0].nick,slots)
  g.actors.forEach((a,j)=>{a.slot=this.order[j];a.faction=Number(a.slot>=TEAM)})
- this.game=g;this.fresh=true;this.buffer=[];this.history=[];this.errX=this.errZ=0;this.sent=0;this.lastFire=-10000
+ this.frameTime=this.lastItem=this.jumped=this.justLoaded=0;this.game=g;this.fresh=true;this.buffer=[];this.history=[];this.errX=this.errZ=0;this.sent=0;this.lastFire=-10000
  this.lastCmd=-1;this.shown=null;this.yDrift=0;this.jitter=0;this.prevMS=null
  this.send({k:'loaded'})
  }
@@ -124,7 +124,7 @@ export class Net{
  if(type===3)g.event('spawn',a)
  if(type===4)g.event('puff',{a,x:j/100,y:k/100,z:l/100,kind:m})
  }
- if(done){g.done=true;this.close();g.event('gameover')}
+ if(done){g.done=true;this.running=false;g.event('gameover')}
  }
  transmit(c,force=false){
  if(!this.running)return

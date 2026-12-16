@@ -5,18 +5,18 @@ import {release,advanceItems,obscured} from './items.js'
 import {moveBot,teamOrders} from './squad.js'
 export {GOAL,LIMIT} from './rules.js'
 import {guns,names,lineup} from './weapons.js'
-import {points,walls,zonesize,trace,halfWidth,halfDepth} from './map.js'
+import {arenaFor,zonesize,trace,halfWidth,halfDepth} from './map.js'
 const rd=Math.random
 const mx=halfWidth-1,mz=halfDepth-1
 const X=mx*2+1,Z=mz*2+1,N=X*Z,cell=(x,z)=>clamp(Math.round(x+mx),0,X-1)+X*clamp(Math.round(z+mz),0,Z-1)
 const xOf=i=>i%X-mx,zOf=i=>(i/X|0)-mz
 const neighbors=[1,-1,X,-X,1+X,-1+X,X-1,-X-1]
 const dist=(a,b)=>hypot(a.x-b.x,a.z-b.z)
-function blocked(x,z,r){
- return walls.some(o=>o.y<1.94&&x>o.l-r&&x<o.r+r&&z>o.f-r&&z<o.b+r)
+function blocked(arena,x,z,r){
+ return nearby(arena,x,z).some(o=>o.y<1.94&&x>o.l-r&&x<o.r+r&&z>o.f-r&&z<o.b+r)
 }
-function navData(){
- const grid=Array.from({length:N},(_,i)=>blocked(xOf(i),zOf(i),.48))
+function navData(arena){
+ const grid=Array.from({length:N},(_,i)=>blocked(arena,xOf(i),zOf(i),.48))
  return grid.map((bad,i)=>bad?[]:neighbors.map(n=>i+n).filter(j=>{
  if(j<0||j>=N||grid[j]||abs(xOf(i)-xOf(j))>1)return false
  if(abs(j-i)==1||abs(j-i)==X)return true
@@ -42,8 +42,7 @@ function plan(nav,a,x,z){
 // Preserve wall iteration order. Only colliders within reach of this cell
 // can constrain a normal movement step, even on stairs.
 const radius=.373
-const sectors=new Map()
-function nearby(x,z){
+function nearby({walls,sectors},x,z){
  const i=Math.floor(x/4),j=Math.floor(z/4),key=64*j+i
  let list=sectors.get(key)
  if(!list){
@@ -58,19 +57,19 @@ function slide(a,dx,dz){
  const blocked=o=>o.y<a.y+1.82&&o.h>a.y+(o.step?step:.035)&&touches(a,o)
  if(dx){
  a.x=clamp(a.x+dx,.5-halfWidth,halfWidth-.5)
- for(let o of nearby(a.x,a.z))if(blocked(o))a.x=dx>0?o.l-r:o.r+r
+ for(let o of nearby(a.arena,a.x,a.z))if(blocked(o))a.x=dx>0?o.l-r:o.r+r
  }
  if(dz){
  a.z=clamp(a.z+dz,.5-halfDepth,halfDepth-.5)
- for(let o of nearby(a.x,a.z))if(blocked(o))a.z=dz>0?o.f-r:o.b+r
+ for(let o of nearby(a.arena,a.x,a.z))if(blocked(o))a.z=dz>0?o.f-r:o.b+r
  }
  // Step up as soon as the leading foot reaches a tread. This also keeps
  // corrections from the authoritative server on the same floor.
- if(a.vy<=0)for(let o of nearby(a.x,a.z))if(o.step&&o.h>a.y&&o.h<=a.y+step&&touches(a,o)){a.y=o.h;a.vy=0}
+ if(a.vy<=0)for(let o of nearby(a.arena,a.x,a.z))if(o.step&&o.h>a.y&&o.h<=a.y+step&&touches(a,o)){a.y=o.h;a.vy=0}
 }
 function vertical(a,dt,jump){
  let floor=0,ceiling=Infinity,step=false
- for(let o of nearby(a.x,a.z))if(touches(a,o)){
+ for(let o of nearby(a.arena,a.x,a.z))if(touches(a,o)){
   if(o.h<=a.y+.035&&o.h>floor){floor=o.h;step=o.step}
   if(o.y>=a.y+1.82)ceiling=min(ceiling,o.y-1.82)
  }
@@ -82,12 +81,11 @@ function vertical(a,dt,jump){
 export function canSee(a,b,clouds=[]){
  if(obscured(a,b,clouds))return false
  let x=b.x-a.x,z=b.z-a.z,y=b.y+b.eye-.1-(a.y+a.eye),d=hypot(x,z,y)
- return trace(a.x,a.y+a.eye,a.z,x/d,y/d,z/d,d)>=d-.02
+ return trace(a.x,a.y+a.eye,a.z,x/d,y/d,z/d,d,a.arena?.walls)>=d-.02
 }
-let routes
 export class Match{
- constructor(event=()=>{}){
- this.nav=routes??=navData();this.event=event
+ constructor(event=()=>{},arena=arenaFor()){
+ this.arena=arena;this.nav=arena.nav??=navData(arena);this.event=event
  }
  start(weapon,difficulty,nick=0,roster=null,skin=0){
  this.level=difficulty;this.time=0;this.left=LIMIT;this.score=[0,0];this.done=false;this.online=!!roster;this.past=[]
@@ -96,17 +94,17 @@ export class Match{
  let list=lineup(nick)
  this.actors=list.map((n,id)=>{
  let slot=roster?.[id]
- return {name:names[slot?.nick??n],id,slot:id,skin:skinId(slot?.skin??(id?others[id-1]:skin)),team:+(id>=TEAM),faction:+(id>=TEAM),nemesis:-1,kills:0,deaths:0,occupy:0,streak:0,weapon:slot?.gun??(id?preset[id]:weapon)}
+ return {arena:this.arena,name:names[slot?.nick??n],id,slot:id,skin:skinId(slot?.skin??(id?others[id-1]:skin)),team:+(id>=TEAM),faction:+(id>=TEAM),nemesis:-1,kills:0,deaths:0,occupy:0,streak:0,weapon:slot?.gun??(id?preset[id]:weapon)}
  })
  this.me=this.actors[0];this.actors.forEach(a=>this.spawn(a))
- this.point=points[0];this.owner=-1;this.inZone=[0,0];this.contested=false
+ this.point=this.arena.point;this.owner=-1;this.inZone=[0,0];this.contested=false
  this.event('zone',this.point)
  }
  get aim(){return this.me?.aim||0}
  get kick(){return this.me?.kick||0}
  spawn(a){
  const side=a.team?-1:1,j=a.id%TEAM
- Object.assign(a,{x:[0,-2.64,2.78,-5.5][j]*side,z:(j===0?29.6:j>=3?29:25.6+rd())*side,y:0,vy:0,eye:1.59,hp:100,dead:0,pass:1.9,
+ Object.assign(a,{x:[0,-2.64,2.78,-5.5][j]*side,z:(j===0?40.6:j>=3?40:38+rd())*side,y:0,vy:0,eye:1.59,hp:100,dead:0,pass:1.9,
  last:0,yaw:a.team?PI:0,pitch:0,move:0,gait:0,cool:.29,mag:guns[a.weapon].cap,reload:0,aim:0,kick:0,sprint:false,skid:0,skidCD:0,heading:0,wasLow:false,
  prone:false,standLock:false,frag:1,smoke:1,throwCD:0,
  role:'',route:null,hold:0,sense:.2,attack:null,delay:.36,way:[],wait:0,phase:rd()*6,stuck:0,step:0,strafe:rd()>.5?1:-1})
@@ -154,7 +152,7 @@ export class Match{
  const s=w.spread*(1-.96*a.aim)*(1+a.move*.55+(a.vy!==0?1.5:0))
  const angle=rd()*6.28,dr=rd()*s
  let dir=main.clone();dir.x+=cos(angle)*dr*main.z;dir.z-=cos(angle)*dr*main.x;dir.y+=sin(angle)*dr;dir.normalize()
- let length=trace(x,y,z,dir.x,dir.y,dir.z,82),victim,head=false
+ let length=trace(x,y,z,dir.x,dir.y,dir.z,115,this.arena.walls),victim,head=false
  for(let t of this.actors){
  if(a.team===t.team||t.dead)continue
  const pose=frame?.rows[t.id]||t

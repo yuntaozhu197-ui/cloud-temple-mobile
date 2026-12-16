@@ -6,7 +6,7 @@ const src = `
  export {Match,canSee} from './match.js'
  export {obscured} from './items.js'
  export {guns,names} from './weapons.js'
- export {initCollision,walls,points,zonesize,trace} from './map.js'
+ export {arenaFor,halfWidth,halfDepth,initCollision,walls,points,zonesize,trace} from './map.js'
 `
 const bundle = buildSync({stdin:{contents:src,resolveDir:__dirname},
   platform:'node',format:'cjs',bundle:true,write:false}).outputFiles[0].text
@@ -198,7 +198,7 @@ console.log('PASS all four staircases, roofs, return route, windows and floor co
  const command={...idle,z:-1}
  advance(g,10,command)
  assert(p.gait>.4)
- advance(g,86,command)
+ advance(g,128,command)
  assert(p.gait<.01,'step motion must settle when blocked by the boundary')
 }
 console.log('PASS stride settles against a wall')
@@ -226,7 +226,7 @@ for(const side of [-1,1])for(const end of [-1,1]){
  outer(7.7,0)
  assert(Math.hypot(p.x,p.z)<zonesize)
  outer(29.3,0);outer(29.3,-11.1);outer(27,-11.1);outer(27,-29.6)
- assert(Math.abs(trace(side*28,1.6,0,side,0,0,10)-4)<1e-7)
+ assert(Math.abs(trace(side*44,1.6,0,side,0,0,10)-4)<1e-7)
 }
 console.log('PASS both side roads, four factory passages, side entrances and boundary collision')
 
@@ -265,6 +265,7 @@ for(const kind of ['comet','frag']){
 console.log('PASS direct contacts, expanded area, life-based streak, posthumous elimination')
 {
  const g=setup(5),p=g.me,t=g.actors[5],friend=g.actors[2]
+ p.z=29.6
  Object.assign(t,{x:0,z:22,pass:0});Object.assign(friend,{x:.17,z:22,pass:0})
  advance(g,32)
  advance(g,1,{...idle,tap:true})
@@ -283,6 +284,7 @@ console.log('PASS direct contacts, expanded area, life-based streak, posthumous 
 }
 {
  const g=setup(),p=g.me,t=g.actors[5]
+ p.z=29.6
  Object.assign(t,{x:0,z:21,pass:0})
  const events=[]
  g.event=(k,d)=>{if(k==='puff')events.push(d.kind)}
@@ -315,4 +317,37 @@ console.log('PASS single-shot comet, area effects, friendly immunity, smoke visi
  assert.equal(seen.size,4);assert(highShots>0)
  assert(roles.has('left')&&roles.has('right')&&roles.has('hold'))
  console.log('PASS squad paths, both upper floors, low stances, upper floor actions',highShots)
+}
+
+{
+ const {arenaFor,halfWidth,halfDepth}=api.exports
+ assert.equal(halfWidth,48);assert.equal(halfDepth,48)
+ const maps=Array.from({length:5},(_,i)=>arenaFor(i))
+ assert.equal(new Set(maps.map(a=>JSON.stringify(a.walls))).size,5)
+ for(const a of maps){
+  const game=new Match(()=>{},a)
+  game.start(0,1)
+  const at=(x,z)=>Math.round(x)+47+(Math.round(z)+47)*95
+  const seen=new Set([at(0,0)])
+  for(const i of seen)for(const n of game.nav[i])seen.add(n)
+  for(const p of game.actors)assert(seen.has(at(p.x,p.z)))
+  for(let sx of [-1,1])for(let sz of [-1,1]){
+   for(const [x,z] of [[37,13],[42,42],[0,46],[8,0],[12.2+a.theme.dx,29.5+a.theme.dz]])
+    assert(seen.has(at(x*sx,z*sz)),[a.id,x,z]+' inaccessible')
+   const p=game.me
+   Object.assign(p,{x:(12.2+a.theme.dx)*sx,y:0,vy:0,z:(29.6+a.theme.dz)*sz,yaw:sz>0?0:Math.PI})
+   for(let k=0;k<350&&p.z*sz>10.4+a.theme.dz;k++)game.human(p,{...idle,z:1},1/60)
+   assert(p.y>=8.6,'roof '+[a.id,p.x,p.z,p.y])
+  }
+  assert.equal(a.stairs.length,8)
+  game.start(0,1)
+  let upper=false,entered=false
+  for(let j=0;j<45*hz&&!game.done;j++){
+   advance(game,1)
+   upper||=game.actors.some(p=>p.y>=4.2)
+   entered||=game.inZone.some(n=>n)
+  }
+  assert(upper&&entered,[a.id,upper,entered])
+  console.log('PASS',a.theme.name,seen.size,'reachable cells, four roofs and bot capture')
+ }
 }

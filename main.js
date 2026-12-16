@@ -1,3 +1,4 @@
+import {mapId,arenas} from './arenas.js'
 import {wireLobby,nickname,closePicker,bindChoice} from './lobby.js'
 import {wardrobe} from './wardrobe.js'
 import {skinId} from './crew.js'
@@ -10,7 +11,7 @@ import {view,display,watchDisplay,localDelta,reverseTurn} from './viewport.js'
 const $=id=>document.getElementById(id),menu=$('menu'),world=$('world'),hud=$('hud'),overlay=$('overlay'),touch=$('touch'),audio=new Sound(),ui=new HUD(hud)
 let mobile=matchMedia('(pointer:coarse)').matches||/Android|iPhone|iPod|iPad|Mobile/i.test(navigator.userAgent)||(navigator.maxTouchPoints>0&&innerWidth<innerHeight),field,match,mode='menu',dialog='',isLocked=false,tab=false,loading=false,stamp,raf
 let net=null,lowToggle=false,prone=false,fireIDs=new Set(),mouseFire=false
-let cfg={skin:0,nick:0,gun:0,sens:100,volume:58,music:24,muted:false,quality:mobile?0:1,level:1}
+let cfg={map:0,skin:0,nick:0,gun:0,sens:100,volume:58,music:24,muted:false,quality:mobile?0:1,level:1}
 try{Object.assign(cfg,JSON.parse(localStorage.getItem('ashport-fps-2')||'{}'))}catch{}
 cfg.skin=skinId(cfg.skin)
 if(!cfg.layout4){cfg.gun=cfg.gun===4?0:cfg.gun>4?cfg.gun-1:cfg.gun;cfg.layout4=true}
@@ -48,6 +49,7 @@ function reset(){
 }
 reset()
 function save(){
+ cfg.map=mapId(cfg.map);$('mapName').textContent=arenas[cfg.map].name
  locker.sync()
  try{localStorage.setItem('ashport-fps-2',JSON.stringify(cfg))}catch{}
  for(let k=0;k<guns.length;k++)$('w'+k).setAttribute('aria-pressed',String(k===cfg.gun))
@@ -155,11 +157,11 @@ function settings(){
  $('vol').onchange=()=>audio.tap()
 }
 function help(){
- modal('help','操作说明',mobile?'<p>横屏游玩，左下摇杆移动，向前推到底冲刺。滑动右侧空白区域转动视角。</p><p>左右两侧都能按住开火，右侧开火键还可拖动瞄准。点准星开镜，蹲姿键切换蹲站。右下角趴下键再按一次起身。左下方两格道具各可用一次。冲刺时点蹲姿键滑铲，结束自动起身。</p><p>青色路标通往仓库长廊，橙色通往集装箱道。沿黄梯可上二楼或登顶。开局后武器锁定，联机菜单不会暂停比赛。</p>':
- [['前进 / 左右 / 后退','W　/　A D　/　X 或 ↓'],['下蹲 / 冲刺','按住 S　/　按住 Shift'],['趴下 / 起身','Z 切换'],['手榴弹 / 烟雾弹','G　/　H'],['射击','左键或 F，按住连续射击'],['开镜 / 关镜','单击右键或 Q 切换'],['鼠标未锁定时','拖动转向，按 L 重试锁定'],['换弹 / 跳跃','R　/　空格'],['滑铲','冲刺时轻按 S，结束自动站起'],['上楼 / 登顶','沿黄色楼梯前进'],['两侧路线','青色长廊 / 橙色箱道'],['查看战绩','按住 Tab'],['游戏菜单 / 释放鼠标','Esc 或 P']].map(a=>'<div class="row">'+a[0]+'<b>'+a[1]+'</b></div>').join(''),[['知道了',closeDialog]])
+ modal('help','操作说明',mobile?'<p>横屏游玩，左下摇杆移动，向前推到底冲刺。滑动右侧空白区域转动视角。</p><p>左右两侧都能按住开火，右侧开火键还可拖动瞄准。点准星开镜，蹲姿键切换蹲站。右下角趴下键再按一次起身。左下方两格道具各可用一次。冲刺时点蹲姿键滑铲，结束自动起身。</p><p>两侧小路都能通往中央据点。沿黄梯可上二楼或登顶。开局后武器锁定，联机菜单不会暂停比赛。</p>':
+ [['前进 / 左右 / 后退','W　/　A D　/　X 或 ↓'],['下蹲 / 冲刺','按住 S　/　按住 Shift'],['趴下 / 起身','Z 切换'],['手榴弹 / 烟雾弹','G　/　H'],['射击','左键或 F，按住连续射击'],['开镜 / 关镜','单击右键或 Q 切换'],['鼠标未锁定时','拖动转向，按 L 重试锁定'],['换弹 / 跳跃','R　/　空格'],['滑铲','冲刺时轻按 S，结束自动站起'],['上楼 / 登顶','沿黄色楼梯前进'],['两侧路线','可从左右两路进入据点'],['查看战绩','按住 Tab'],['游戏菜单 / 释放鼠标','Esc 或 P']].map(a=>'<div class="row">'+a[0]+'<b>'+a[1]+'</b></div>').join(''),[['知道了',closeDialog]])
 }
 function rules(){
- modal('rules','对局规则','<p>蓝队与红队各 4 人，争夺中转广场。首发武器整局锁定，复活后仍使用同一把。</p><p>只有一队在圈内时，该队立即累计占领时间。多人同时驻守不会加速。圈内无人或双方都在时，两队都停表，已累积的时间保留。</p><p>先累计 <b>45 秒</b>的队伍获胜。到 <b>3 分钟</b>时占领更久的一队获胜，时长完全相同则双方均未获胜。</p><p>阵亡后 3 秒复活，脱离伤害后会自动恢复生命。左侧蓝队，右侧红队。每次出生获得手榴弹和烟雾弹各一枚，复活时补满。连续淘汰 3、5、10 人触发徽章，阵亡后连击清零。</p>',[['知道了',closeDialog]])
+ modal('rules','对局规则','<p>蓝队与红队各 4 人，争夺地图中央的唯一据点。首发武器整局锁定，复活后仍使用同一把。</p><p>只有一队在圈内时，该队立即累计占领时间。多人同时驻守不会加速。圈内无人或双方都在时，两队都停表，已累积的时间保留。</p><p>先累计 <b>45 秒</b>的队伍获胜。到 <b>3 分钟</b>时占领更久的一队获胜，时长完全相同则双方均未获胜。</p><p>阵亡后 3 秒复活，脱离伤害后会自动恢复生命。左侧蓝队，右侧红队。每次出生获得手榴弹和烟雾弹各一枚，复活时补满。连续淘汰 3、5、10 人触发徽章，阵亡后连击清零。</p>',[['知道了',closeDialog]])
 }
 function pauseBox(){
  modal('pause',net?'对局进行中':'战斗暂停','<p>剩余 '+fmt(Math.ceil(match.left))+'　·　'+match.me.name+'</p><p>'+(net?'联机时打开此菜单不会暂停对局。':mobile?'双侧均可开火，点按右下角蹲姿键切换姿态。':'按住 S 下蹲，X 后退，Tab 查看战绩。')+'</p>',[['继续战斗',resume],['设置',settings],['退出对局',quitGame]])
@@ -172,10 +174,16 @@ function pause(){
  if(mode!=='play')return
  mode='paused';stop();net?.transmit(c,true);pauseBox()
 }
+function rejoin(k){
+ activate()
+ mode='menu';hud.hidden=world.hidden=true;menu.hidden=false
+ modal('waiting','正在返回房间','',[['退出房间',back]])
+ net.send({k})
+}
 function finish(){
  mode='end';stop();hud.hidden=true
  let [a,b]=match.score
- modal('end',a>b+1e-7?'胜利':'失败','',net?[['返回大厅',back]]:[['再来一局',start],['返回大厅',back]])
+ modal('end',a>b+1e-7?'胜利':'失败','',net?[['再来一局',()=>rejoin('again')],['返回房间',()=>rejoin('return')],['退出房间',back]]:[['再来一局',start],['返回大厅',back]])
 }
 let manualWindow=false,pendingFull=false,guarded=mobile
 $('guard').hidden=!mobile
@@ -254,7 +262,9 @@ function beginField(o){
  world.hidden=hud.hidden=false;menu.hidden=true;overlay.hidden=true
  mode=o?'loading':'play';dragMode=false;if(!o&&!mobile)lock();reset()
  try{
- if(!field)field=new Field(world,event)
+ const id=mapId(o?.map??cfg.map)
+ if(!field)field=new Field(world,event,id)
+ else field.setMap(id)
  match=field.match
  for(let v of field.fx){field.scene.remove(v.mesh);v.mesh.userData.pool?.push(v.mesh)}
  field.fx.length=0;field.sway=0;field.active=-1;field.replay.reset();field.arcade.clear();field.toss=0
