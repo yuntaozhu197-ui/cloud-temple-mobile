@@ -324,8 +324,8 @@ export class HUD{
  if(!touch&&!compressed&&t<9){
  c.globalAlpha=clamp(9-t)
  box(24,H-163,380,60,dark)
- text('W 前进    A / D 横移    X 或 ↓ 后退    S 下蹲',214,H-145,15)
- text('Shift 冲刺 + S 滑铲    Z 趴下    右键开关镜    R 换弹',214,H-119,15)
+ text('W 前进    A / D 横移    S 后退    Ctrl 下蹲',214,H-145,15)
+ text('Shift 冲刺 + Ctrl 滑铲    Z 趴下    右键开关镜    R 换弹',214,H-119,15)
  c.globalAlpha=1
  }}
  if(this.medal&&t-this.medal.time<2.82){
