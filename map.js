@@ -44,7 +44,6 @@ export function initCollision(){
 export function buildMap(scene,m={},arena=cached[0]){
  const {walls,stairs,fires,theme,id}=arena
  const solid=(x,z,w,d,h,y=0)=>walls.push({l:x-w*.5,r:x+w*.5,f:z-d*.5,b:z+d*.5,h:y+h,y,x,z,w,d})
- const {dx,dz}=theme
  arena.sectors.clear();arena.nav=null
  walls.length=0;stairs.length=0;fires.length=0
  const b=scene&&new Batch(),far=scene&&new Batch(), plane=scene&&new T.PlaneGeometry()
@@ -79,12 +78,12 @@ export function buildMap(scene,m={},arena=cached[0]){
  }
  }),transparent:true,depthWrite:false,side:T.DoubleSide,vertexColors:true})
  const burn=(x,y,z,size,ang=0)=>!id&&B(blast,0xffffff,x,y,z,size,size,1,0,ang,R(-.32,.32),plane)
- let nr=scene?[m.stencil('04','#eee4d6','#343c41'),m.stencil('12','#ffdb7d','#683a27')]:[]
+ let nr=scene&&!id?[m.stencil('04','#eee4d6','#343c41'),m.stencil('12','#ffdb7d','#683a27')]:[]
  B(id?flat:asphalt,theme.base,0,-.14,0,108,.28,110)
  for(let s of [-1,1]){
- for(let z=-46;z<48;z+=3.5)B(wall,0xd3a857,s*3.52,.008,z,.105,.009,2.9)
- for(let x=-23;x<26;x+=4) B(wall,0xd1b269,x,.01,4.7*s,3.6,.007,.11)
- for(let i=-2;i<=2;i++){
+ if(!id)for(let z=-46;z<48;z+=3.5)B(wall,0xd3a857,s*3.52,.008,z,.105,.009,2.9)
+ if(!id)for(let x=-23;x<26;x+=4) B(wall,0xd1b269,x,.01,4.7*s,3.6,.007,.11)
+ if(!id)for(let i=-2;i<=2;i++){
  B(metal,0x464444,3*s,.014,i*12, .46,.014,1.25)
  }
  }
@@ -120,7 +119,7 @@ export function buildMap(scene,m={},arena=cached[0]){
  }}
  function factory(x,z,sx,sz){
  const front=z-sz*6.8
- let shell=id?flat:sx*sz>0?brick:wall,base=id?theme.wall:shell===brick?0xffefdb:0xbcb7a5
+ let shell=sx*sz>0?brick:wall,base=shell===brick?0xffefdb:0xbcb7a5
  // A cracked ground-floor arcade, with two side entrances
  for(let t of [-1,1]){
  let u=x+sx*4.52*t,v=z-3*sz*t
@@ -180,7 +179,6 @@ export function buildMap(scene,m={},arena=cached[0]){
  slab(-5,.77,-7.2,7.2);slab(3.63,5,-7.2,7.2)
  slab(.77,3.63,-7.2,-2.2);slab(.77,3.63,4.8,7.2)
  function flight(start,end,lo,hi,count){
-  start+=dz;end+=dz
   const step=(hi-lo)/count,run=(start-end)/count,width=2.56
   stairs.push({x:u,start:sz*start,end:sz*end,lo,hi,width})
   for(let j=0;j<count;j++){
@@ -216,15 +214,15 @@ export function buildMap(scene,m={},arena=cached[0]){
  B(nr[sx*sz>0?0:1],0xffffff,x,4.98,front-sz*.36,1.21,1.47,.09,0,sz>0?PI:0)
  B(stripe,0xfffbe5,u,7.88,z+sz*7.005,3.27,.33,.045)
  for(let j=0;j<3;j++)for(let k of [-1,1]){
-  B(flat,amber,u+k*.33,.032,sz*(dz+28.36+j*.59),.83,.025,.144,0,-sz*k*.54)
-  B(flat,amber,u+k*.33,level+.022,sz*(dz+18.81+j*.55),.83,.025,.144,0,-sz*k*.54)
+  B(flat,amber,u+k*.33,.032,sz*(28.36+j*.59),.83,.025,.144,0,-sz*k*.54)
+  B(flat,amber,u+k*.33,level+.022,sz*(18.81+j*.55),.83,.025,.144,0,-sz*k*.54)
  }
  for(let i of [0,.24])tube(iron,x-sx*(5.01+i),4.5,z+sz*5,.18,9.06)
  for(let j=1;j<9;j+=2)B(flat,black,x-sx*5.12,j,z+sz*5,.71,.09,.29)
  shade(x,z,16,21);debris(x-4.6*sx,front,2.4,65);debris(x+sx*4.65,z+sz*6.2,2.7,55)
  }
- for(let sx of [-1,1])for(let sz of [-1,1]){
-  factory((10+dx)*sx,(13.6+dz)*sz,sx,sz)
+ if(!id)for(let sx of [-1,1])for(let sz of [-1,1]){
+  factory(10*sx,13.6*sz,sx,sz)
  }
  function warehouse(side){
  let x=side*(halfWidth+.51)

@@ -26,8 +26,18 @@ export function teamOrders(g,inputs){
   }
  }
 }
-function upstairs(a){
- const {dx,dz}=a.arena.theme,s=front(a),f=lane(a),r=(u,v)=>point((u+dx)*f,(v+dz)*s)
+function upstairs(g,a,plan){
+ const s=front(a),f=lane(a),r=(u,v)=>point(u*f,v*s)
+ if(g.arena.id){
+  const stair=g.arena.stairs.find(q=>q.start*s>0)
+  const {x,entry,landing,postX,postZ}=stair
+  const path=plan(g.nav,a,x,entry)
+  const top=point(x,landing),base=point(x,entry)
+  a.descent=[top,base]
+  const post=point(postX,postZ)
+  if(a.role==='window')post.x+=g.arena.id===3?-s:1.15*s
+  return [...path,base,top,post]
+ }
  const path=[r(11.98,29.5),r(12.2,28.5),r(12.2,19.36)]
  if(a.role==='roof')path.push(r(12.2,10.08),r(10,9.61),r(10,6.95))
  else path.push(r(7.77,19.36),r(7.77,7.77))
@@ -39,11 +49,9 @@ function groundRoute(g,a,plan){
  let route=[]
  const add=(x,z)=>route.push(...plan(g.nav,route.at(-1)||a,x,z))
  if(flank&&Math.abs(a.z)>21&&!order.urgent){
-  const {dx,dz}=g.arena.theme
-  if((a.deaths+a.id)%3===0){
-   add(flank*31,35*s);add(flank*37,13*s);add(flank*30,1*s)
-  }else{add(flank*(16+dx),35*s);add(flank*(16+dx),(11+dz)*s)}
-  add(flank*(5.4+dx),(11+dz)*s)
+  if(!g.arena.id&&(a.deaths+a.id)%3===0){
+   add(flank*31,35*s);add(flank*37,13*s);add(flank*30,s)
+  }else for(const [x,z] of g.arena.theme.flank)add(flank*x,z*s)
  }
  const n=a.id%TEAM
  const angle=(n*2/TEAM+a.team)*PI+g.time*.18
@@ -82,7 +90,7 @@ export function moveBot(g,a,dt,plan,slide,vertical,see){
  let t=a.attack,high=a.role==='roof'||a.role==='window'
  let v=4.35,ix=0,iz=0,atPost=false
  if(high){
-  if(!a.route)a.route=upstairs(a)
+  if(!a.route)a.route=upstairs(g,a,plan)
   while(a.route.length&&dist(a,a.route[0])<.16)a.route.shift()
   atPost=!a.route.length
   if(atPost)a.hold+=dt
@@ -90,12 +98,13 @@ export function moveBot(g,a,dt,plan,slide,vertical,see){
    if(a.y>3){
     const w=a.role==='window'
     a.role='return'
-    a.route=w?[point(lane(a)*(7.77+g.arena.theme.dx),s*(5.1+g.arena.theme.dz))]:[point(lane(a)*(10+g.arena.theme.dx),s*(4.9+g.arena.theme.dz))]
+    a.route=g.arena.id?a.descent:[point(lane(a)*(w?7.77:10),s*(w?5.1:4.9))]
    }else{a.role='hold';a.route=null}
    high=atPost=false;a.stuck=0
   }
  }
  const returning=a.role==='return'
+ if(returning&&g.arena.id&&a.route?.length&&dist(a,a.route[0])<.16)a.route.shift()
  if(returning&&a.y<.15){a.role='hold';a.route=null;a.way=[];a.wait=0}
  if(a.route){
   const goal=a.route[0]
@@ -144,7 +153,7 @@ export function moveBot(g,a,dt,plan,slide,vertical,see){
  else if(!g.online&&a.team&&g.level===0)v*=.92
  const f=hypot(ix,iz),x=a.x,z=a.z
  if(f>.02)slide(a,ix*v*dt/f,iz*v*dt/f)
- const leap=returning&&a.y>4&&a.y<5.2&&Math.abs(a.z)>7.1&&a.vy===0
+ const leap=!g.arena.id&&returning&&a.y>4&&a.y<5.2&&Math.abs(a.z)>7.1&&a.vy===0
  vertical(a,dt,leap)
  a.move=hypot(x-a.x,z-a.z)/dt/4.25
  if(a.move<.12&&f>.12)a.stuck+=dt;else a.stuck=0

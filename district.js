@@ -10,7 +10,7 @@ const courts=[
  [[3.6,5,1,4,2.1],[-3.9,5.15,3.6,1,1.05],[6.3,1.3,2.8,1.3,1.08],[-2.6,1.15,2.4,1.3,1.2]]
 ]
 export function district({scene,arena,m,B,F,block,solid,tube,bar,shade,cargo,box,barrier}){
- const {id,theme:t}=arena,{wall,edge,accent,dx,dz}=t,{flat,glow}=m
+ const {id,theme:t}=arena,{wall,edge,accent}=t,{flat,glow}=m
  const signs=[-1,1],snow=id===1,market=id===2,city=id===3,garden=id===4
  if(!id){
   for(const s of signs){
@@ -29,6 +29,30 @@ export function district({scene,arena,m,B,F,block,solid,tube,bar,shade,cargo,box
  }
  const trim=city?glow:flat
  function cover(x,z,w,d,h){
+  if(snow&&h>2){cliff(x,z,w,d,h);return}
+  if(market&&h>2){
+   // Terracotta cisterns on octagonal tiled plinths.
+   deck(x,z,w,d,.58,.58,accent)
+   for(let n=0;n<4;n++){
+    const r=[.72,.97,1,.66][n]
+    const v=(h-.58)/4
+    B(flat,n===2?0xe27a38:0xb74828,x,.58+(n+.5)*v,z,w*r,v,d*r,0,0,0,cyl(10,[1.34,1,.66,.76][n]))
+    solid(x,z,w*r*.86,d*r*.86,v,.58+n*v)
+   }
+   tube(0xffc85e,x,h,z,w*.59,.12)
+   tube(0x4b2a23,x,h+.062,z,w*.46,.04)
+   return
+  }
+  if(garden){
+   deck(x,z,w,d,h,h,0x747878,m.wall)
+   B(flat,edge,x,h-.1,z,w+.18,.21,d+.18)
+   if(h>2){
+    B(flat,0xffdfab,x,h*.55,z,w+.05,h*.54,d+.05)
+    for(let j=-3;j<=3;j++)B(flat,0x973220,x,h*.55,z+j*d*.145,w+.12,h*.56,.086)
+    B(flat,0xa33626,x,h*.56,z,w+.12,.07,d+.04)
+   }
+   return
+  }
   block(flat,city?edge:wall,x,h/2,z,w,h,d)
   shade(x,z,w+2,d+2)
   B(flat,edge,x,.16,z,w+.05,.32,d+.05)
@@ -40,15 +64,6 @@ export function district({scene,arena,m,B,F,block,solid,tube,bar,shade,cargo,box
    for(let a of signs){
     for(let k=0;k<3;k++)B(flat,0x326e9c,x,h*.5,z+a*(d/2+.015),.07,Math.min(h*.45,1),.035,0,0,k*PI/3)
     for(let k of signs)B(flat,edge,x+k*w*.36,h*.47,z,.085,h*.94,d+.022)
-   }
-  }
-  if(market||garden){
-   for(let a of signs){
-    const sz=Math.min(.54,h*.26,w*.23)
-    const v=z+a*(d*.5+.02)
-    B(flat,edge,x,h*.53,v,sz,sz,.04,0,0,PI/4)
-    B(flat,market?accent:0xffbc52,x,h*.53,v+a*.024,sz*.72,sz*.72,.04,0,0,PI/4)
-    if(garden&&h>1.8&&a>0)B(flat,edge,x,h+.045,z, w+.24,.11,d+.21)
    }
   }
   if(city)for(let a of signs)B(glow,0xff459e,x+w*.27*a,h*.51,z,.1,h*.53,d+.04)
@@ -95,78 +110,292 @@ export function district({scene,arena,m,B,F,block,solid,tube,bar,shade,cargo,box
   B(trim,accent,x,h-.31,z,w+.9,.13,1.13)
   B(flat,edge,x,h+.32,z,w+2,.23,1.68)
  }
+ // The stair records are also the server's navigation targets and radar marks.
+ function deck(x,z,w,d,top,h,col,mat=flat){
+  block(mat,col,x,top-h/2,z,w,h,d)
+  if(h===top)shade(x,z,w+2,d+2)
+ }
+ function ascent(x,start,end,h,w,postX,postZ,ice=false){
+  const count=Math.ceil(h/.2),step=(end-start)/count,dir=Math.sign(step)
+  arena.stairs.push({x,start,end,width:w,lo:0,hi:h,postX,postZ,entry:start-dir*1.35,landing:end+dir*1.25})
+  for(let i=0;i<count;i++){
+   const z=start+(i+.5)*step,y=h*(i+1)/count
+   deck(x,z,w,Math.abs(step)+.002,y,y,ice?0xb8e6f9:city?0x373758:market?0xdd9961:0x98513e)
+   arena.walls.at(-1).step=true
+   for(const k of signs)B(city?glow:flat,0xffb62c,x+k*(w/2-.17),y+.012,z,.23,.02,Math.abs(step))
+   B(flat,ice?0xffffff:wall,x,y+.009,z-step*.4,w-.6,.015,.065)
+  }
+ }
+ function cliff(x,z,w,d,h){
+  const n=4
+  for(let j=0;j<n;j++){
+   const f=1-j*.089,y=(j+1)*h/n
+   deck(x,z,w*f,d*f,y,h/n,[0x3e799e,0x549ec9,0x83c9eb,0xb3e6fa][j])
+   B(flat,j===3?0xf8ffff:0xd4f4ff,x,y,z,w*f+.12,.12,d*f+.12)
+  }
+  for(let k of signs)for(let i=0;i<4;i++)
+   B(flat,0xdefaff,x+w*(i-1.5)*.18,h-.28-i%2*.19,z+k*d*.369,.23,.76+i%2*.38,.23,PI,0,0,cyl(5,.05))
+ }
+ function radar(x,z,y){
+  deck(x,z,4.2,4.2,y+3,3,edge)
+  B(flat,accent,x,y+2.5,z,4.3,.42,4.3)
+  B(flat,0xf2fcff,x,y+5.45,z,6.4,6.4,6.4,0,0,0,orb(12))
+  for(let i=-2;i<3;i++){
+   const w=Math.sqrt(10.24-i*i)*2
+   B(flat,0xbae0ed,x,y+5.45+i,z,w,.065,w,0,0,0,cyl(12))
+   solid(x,z,w*.86,w*.86,1.02,y+4.95+i)
+  }
+  tube(accent,x,y+9,z,.14,1.7)
+  B(glow,0xff5220,x,y+9.94,z,.39,.39,.39,0,0,0,orb())
+ }
+ function glacier(s){
+  // The two snowfields rise to opposite shoulders of a winding ravine.
+  const h=5.2,x=15*s
+  deck(x,14*s,14,14,h,h,0x7fbad9)
+  deck(x,14*s,14.15,14.15,h,.52,0xffffff)
+  for(let k=1;k<5;k++)B(flat,0xb2def4,x,k,14*s,14.04,.12,14.04)
+  ascent(x,34*s,21*s,h,5,11*s,8.5*s,true)
+  radar(19*s,16*s,h)
+  deck(13*s,7.46*s,6,.9,h+.8,.8,0xe9fcff)
+  cliff(24*s,13*s,5,12,7)
+  cliff(-11*s,21*s,9,8,6.2)
+  cliff(-17*s,16*s,6,12,3.3)
+  cliff(6*s,26*s,4,5,2.5)
+  cliff(-5*s,10*s,3,4,2.5)
+  cliff(4*s,16*s,3,6,1.18)
+  cliff(33*s,22*s,6,11,8)
+  cliff(-36*s,6*s,7,10,5)
+  cliff(41*s,32*s,8,15,6)
+  cliff(43*s,0,7,15,9)
+  cliff(24*s,39*s,11,5,3.8)
+  cliff(-29*s,30*s,8,5,4)
+  for(const [u,v,H] of [[-9,12,7],[7,7,8],[24,4,11],[-14,27,10],[30,27,9],[33,9,8],[-38,25,12],[21,35,6],[9,29,7],[-27,6,9]])tree(s*u,s*v,H)
+  // Ice arches over the flank.
+  for(const u of [28,37])cliff(s*u,-s*15,4,5,6)
+  deck(s*32.5,-s*15,10,4,7,1.6,0x83d2f2)
+  deck(s*32.5,-s*15,10,4,7.3,.3,0xffffff)
+  for(let i=0;i<8;i++)B(flat,0xbceeff,s*(30+i*.7),5.1,-15*s,.43,1+i%3*.43,.43,PI,0,0,cyl(6,0))
+  // Mark the edge of the frozen lake with fracture lines.
+  for(let i=0;i<7;i++){
+   const a=i*.45,r=10+i%3
+   bar(0xa4d6ed,s*cos(a)*r,.018,s*sin(a)*r,s*cos(a+.25)*(r+3),.018,s*sin(a+.25)*(r+3),.035)
+  }
+ }
+ function dome(x,z,r,y){
+  tube(0xffc065,x,y+.2,z,r*2+.21,.48)
+  B(flat,0x0c9f9f,x,y+.42,z,r*2,r*1.96,r*2,0,0,0,orb(16))
+  tube(0xefa046,x,y+r+.77,z,.13,1.75)
+  B(flat,0xffc45d,x,y+r+1.5,z,.53,.53,.53,0,0,0,orb())
+ }
+ function stall(x,z,c){
+  deck(x,z,4.8,2.25,1.1,1.1,0xa7572b,m.boards)
+  for(let k of signs)block(flat,0x77391d,x+k*2.3,1.7,z,.18,3.4,.18)
+  for(let i=-4;i<=4;i++){
+   const color=i%2?c:0xffedb0
+   B(flat,color,x+i*.64,3.28,z,.644,.13,3.85,.13)
+   for(let k of signs)B(flat,color,x+i*.64,3.1-k*.24,z+k*1.9,.645,.42,.1)
+   for(let j=0;j<3;j++)B(flat,[0xcd3326,0xfc922a,0x91ad32][j],x+i*.48,1.22,z+(j-1)*.55,.36,.33,.37,0,i,0,orb(6))
+  }
+  solid(x,z,5.7,3.7,.2,3.16)
+ }
+ function bazaar(s){
+  // A roof street crosses the main approach. Three open arches lead under it.
+  const y=4.6
+  deck(0,13*s,31,6,y,.64,0xd87a43)
+  for(let i of [-1,0,1]){
+   const u=8*i
+   for(let k of signs){
+    if(k===1||i===-1){
+     deck(u+k*4,13*s,1.25,6,4,4,wall)
+     for(let h of [.42,2.7])B(flat,edge,u+k*4,h,13*s,1.41,.29,6.14)
+    }
+    for(let j=0;j<7;j++){
+     const a=(j+.5)*PI/14
+     B(flat,j%2?0xffde98:0xad4930,u+k*cos(a)*3.56,2.18+sin(a)*1.9,10*s,.83,.94,.52,0,0,k*a)
+    }
+   }
+   for(let k of signs)deck(u+k*2.5,10.35*s,2.4,.66,y+.83,.83,wall)
+   B(flat,accent,u,4.36,9.9*s,7.9,.19,.17)
+   tube(0xe4a234,u,3.63,10*s,.18,1.07)
+   B(glow,0xffbe4c,u,3.08,10*s,.46,.69,.46,0,0,0,cyl(6,.7))
+  }
+  ascent(-10*s,24*s,16*s,y,3.5,-8*s,11.5*s)
+  for(const k of signs){
+   const x=k*16*s
+   deck(x,13*s,6,8,8.3,8.3,k>0?0xe48a48:0xfac782)
+   for(let i=0;i<4;i++)B(flat,0xffce88,x+(i-1.5)*1.62,8.62,9.3*s,.96,.8,.8)
+   for(let i=-1;i<2;i++)B(flat,0x63322e,x+i*1.36,5.86,8.975*s,.55,1.41,.09)
+   dome(x,13*s,2.9,8.38)
+   tree(k*20.5*s,9*s,9)
+   stall(k*8*s,5.8*s,k>0?0xef5337:accent)
+   stall(k*24*s,23*s,0xbb2648)
+   stall(k*34*s,4*s,accent)
+   deck(k*35*s,18*s,9,15,6,6,0xe39158)
+   dome(k*35*s,18*s,4,6)
+   for(let j=0;j<3;j++)deck(k*(29+j*5)*s,37*s,4.85,6,4+j*1.6,4+j*1.6,wall)
+  }
+  stall(s*4,26*s,0xc83632)
+  gate(-s*15,30*s,8)
+  gate(27*s,0,7)
+  deck(s*11,22*s,6,7,4,4,0xca6832)
+  dome(s*11,22*s,2.6,4)
+  for(let i=-2;i<=2;i++){
+   const v=(19+i*1.26)*s
+   bar(0x633528,-7,6.3,v,7,6.3,v,.042)
+   for(let j=-5;j<=5;j++)B(flat,[accent,0xdf5137,0xffae32][(j+5)%3],j*1.17,6,v,.59,.62,.048,0,0,.23)
+  }
+ }
+ function spire(x,z,w,d,h){
+  deck(x,z,w,d,h,h,0x252540)
+  for(let i=2;i<h;i+=2){
+   B(flat,0x474e78,x,i,z,w+.2,.34,d+.2)
+   for(let k of signs){
+    B(glow,i%6?0x329ed2:0xff48ad,x+k*w*.38,i+.57,z,w*.16,.29,d+.03)
+    B(glow,accent,x,i+.49,z+k*d*.34,w+.04,.09,d*.23)
+   }
+  }
+  B(glow,0xff4397,x,h,z,w+.24,.21,d+.24)
+ }
+ function skywalk(s){
+  // Two elevated rails and connecting station bridges form a walkable loop.
+  const y=6.2,x=13*s
+  deck(x,0,5,34,y,.71,edge)
+  deck(0,s*14.5,21,5,y,.71,edge)
+  ascent(x,29*s,17*s,y,4,x,4*s)
+  for(const k of signs){
+   B(glow,accent,x+k*2.51,y-.36,0,.08,.14,34)
+   B(glow,0xff48b8,0,y-.36,14.5*s+k*2.51,21,.14,.08)
+   for(let i=-2;i<=2;i++){
+    deck(x+k*2.28,i*6, .36,3.1,y+.82,.82,0x455477)
+    B(glow,accent,x+k*2.28,y+.81,i*6,.39,.076,3.14)
+    deck(i*4,14.5*s+k*2.28,2.5,.36,y+.76,.76,0x43405b)
+   }
+  }
+  for(let i of [-1,1]){
+   deck(x,10*i,2.15,2.3,y-.7,y-.7,0x333255)
+   B(glow,accent,x,2.46,i*10,.27,4.9,2.32)
+   deck(7*i,s*14.5,1.32,2.2,5.5,5.5,edge)
+  }
+  for(let i=-4;i<=4;i++)B(glow,0x84eaff,x,5.46,i*3.8,3,.05,.23)
+  // Train cabins, recessed windows and central doors at street level.
+  for(let i of [-1,1]){
+   const u=s*23,v=i*8
+   deck(u,v,3.8,13,3.75,3.75,0x5c6597)
+   B(flat,edge,u,3.79,v,3.85,.27,13.18)
+   for(const t of signs){
+    B(glow,0x59dcee,u,1.26,v,3.84,.15,13.06)
+    B(glow,0xff598b,u+t*1.59,1,v,.28,.28,13.1)
+    for(let j=1;j<=3;j++)B(flat,0x141e3b,u,2.38,v+t*j*1.72,3.87,1.3,1.52)
+    B(flat,edge,u,1.72,v+t*.49,3.86,3.28,.94)
+    B(glow,0x85dfff,u,2.49,v+t*.5,3.9,.76,.53)
+   }
+  }
+  for(let i of [-1,1]){
+   spire(s*34,22*i,10,17,22+6*s*i)
+   spire(s*24,36*i,8,9,12)
+   deck(s*6.3,22*i,3.2,6.5,2.6,2.6,edge)
+   B(glow,0xff53b7,s*6.3,2.2,22*i,3.24,.29,6.57)
+   cover(s*17,32*i,4.6,1.7,1.2)
+  }
+  spire(s*40,0,8,9,34)
+  for(let k of signs){
+   B(glow,accent,x+k*6,.016,0,.083,.015,84)
+   B(glow,0xc13792,x+k*6+.23,.016,0,.049,.015,84)
+  }
+  for(let i=0;i<6;i++)B(flat,0x97a9dc,(i-2.5)*1.38,.017,28*s,.79,.02,4)
+  // Holographic rings above the plaza, leaving its floor open.
+  for(let i=0;i<16;i++){
+   const a=i*PI/8
+   B(glow,s>0?accent:0xf745a9,4.75*sin(a),9+s*.55,4.75*cos(a),1.7,.13,.17,0,a)
+  }
+ }
+ function eaves(x,y,z,w,d){
+  for(let i=0;i<4;i++){
+   const ww=w-i*w*.164,dd=d-i*d*.164
+   B(flat,i===0?0x184047:0x236160,x,y+.39*i,z,ww,.44,dd)
+   for(const k of signs){
+    B(flat,0xe6ae55,x,y+.39*i-.145,z+k*dd*.5,ww,.07,.09)
+    for(const j of signs)B(flat,edge,x+j*ww*.46,y+.39*i+.17,z+k*dd*.46,ww*.19,.27,dd*.16,-k*.28,0,j*.32)
+   }
+  }
+  tube(0xffbe59,x,y+2,z,.24,1.1)
+ }
+ function pagoda(s){
+  const x=16*s,z=7*s,y=4.2
+  deck(x,z,10,10,y,.55,0x6b3024,m.boards)
+  ascent(x,20*s,12*s,y,3.4,13*s,4*s)
+  for(let k of signs)for(let j of signs){
+   const u=x+k*4.16,v=z+j*4.16
+   deck(u,v,.6,.6,8.5,8.5,0xc03622)
+   for(let h of [.35,3.27,5.13,8])B(flat,0xe9a43b,u,h,v,.67,.23,.67)
+   tube(0xdd3a19,u-k,7.4,v,.79,1.34)
+   tube(0xffb348,u-k,7.4,v,.84,.86)
+  }
+  for(const k of signs){
+   deck(x+k*4.62,z,.42,8.5,5,.8,0xa63121)
+   deck(x+k*3,z-s*4.61,3.4,.42,5,.8,0xa63121)
+   B(flat,0xe4ac51,x+k*4.62,5,z,.5,.09,8.54)
+  }
+  deck(x,z,12,12,8.88,.46,edge)
+  eaves(x,8.96,z,13,13)
+  deck(x,z,5.2,5.2,12.1,2.04,0x93271f)
+  for(let k of signs)for(let i=-2;i<=2;i++)B(glow,0xffc772,x+i*.94,11.26,z+k*2.62,.61,1,.12)
+  eaves(x,12.23,z,8,8)
+  // Shallow ponds flank a raised wooden crossing. Stepped ends allow either approach.
+  for(let k of signs){
+   B(flat,0x428e95,k*7,.015,21*s,9,.015,12)
+   for(let j=0;j<20;j++){
+    const a=j*2.4
+    B(flat,j%3?0x7bb189:0x96c5bc,k*7+sin(a)*3.8,.032,21*s+cos(a)*5,.42+j%3*.16,.012,.46,0,a,0,cyl(7))
+   }
+  }
+  for(let j=-7;j<=7;j++){
+   const h=(8-Math.abs(j))*.18,v=(21+j*.94)*s
+   deck(0,v,5,.94,h,h,0xbc6542,m.boards);arena.walls.at(-1).step=true
+   for(let k of signs){
+    deck(k*2.4,v,.16,.945,h+.84,.13,0xb52e22)
+    if(j%2===0){
+     deck(k*2.4,v,.21,.21,h+1,1,0xb52e22)
+     tube(0xffbc52,k*2.4,h+1.06,v,.25,.23)
+    }
+   }
+  }
+  gate(0,12*s,8.3)
+  for(let k of signs){
+   for(let j=0;j<3;j++){
+    const u=k*(10+j*5.6),v=s*(29+(j%2)*3)
+    deck(u,v,5.5,1,2.49,2.49,wall)
+    B(flat,edge,u,2.53,v,5.76,.26,1.42)
+    tree(u, v+s*2,7+j)
+   }
+   deck(k*31,21*s,2,16,2.7,2.7,wall)
+   B(flat,edge,k*31,2.8,21*s,2.46,.34,16.5)
+   tree(k*35,s*11,10);tree(k*41,s*28,8)
+   for(let j=0;j<10;j++){
+    const u=k*(37+sin(j*1.4)*2),v=s*(16+j*.8),h=6+j%4
+    tube(0x42764c,u,h/2,v,.21,h)
+    for(let i=3;i<h;i+=1.5)B(flat,0x679454,u+.47,i,v,2.1,.34,.68,0,j,.4,orb(6))
+   }
+  }
+  tree(s*3.6,s*6.5,6.7);tree(-s*11,14*s,8)
+  gate(-s*23,10*s,6.4)
+  deck(-s*17,18*s,5,1,1.14,1.14,0x887d6f)
+  for(let i=0;i<5;i++){
+   const u=-s*(13+i*2),v=s*(7+i%2*2)
+   deck(u,v,1.6,1.76,1.1+i%3*.52,1.1+i%3*.52,0x777b78,m.wall)
+  }
+ }
  for(const s of signs){
-  block(flat,wall,48.5*s,2.85,0,1,5.7,98)
-  block(flat,wall,0,2.85,48.5*s,96,5.7,1)
-  for(let y of [.45,4.9,5.7]){
-   B(y===4.9?trim:flat,y===4.9?accent:edge,s*48.5,y,0,1.18,.28,98)
-   B(y===4.9?trim:flat,y===4.9?accent:edge,0,y,s*48.5,97,.28,1.18)
-  }
+  const rim=city?edge:snow?0x9bcde4:wall,h=garden?3.4:city?2.8:6
+  deck(48.5*s,0,1,98,h,h,rim)
+  deck(0,48.5*s,96,1,h,h,rim)
+  B(trim,snow?0xffffff:city?accent:edge,s*48.5,h,0,1.42,.3,98)
+  B(trim,snow?0xffffff:city?accent:edge,0,h,s*48.5,97,.3,1.42)
   for(let [x,z,w,d,h] of courts[id])cover(x*s,z*s,w,d,h)
-  cover(s*(3+dx*.36),s*(14+dz),2.7,1.7,2.32)
-  cover(-s*(3.25+dx*.55),s*21,3.1,1.2,1.16)
-  cover(s*(12+dx),s*2.45,2.3,3,1.18)
-  cover(-s*(17+dx),s*3,3.1,1.8,2.58)
-  gate(0,s*(garden?12:25),garden?9:12)
-  if(garden)tree(s*3.6,s*6.5,6.7)
-  if(market)tree(s*8.7,-s*3.9,7)
-  if(snow)tree(s*10,-s*4.7,8.7)
-  if(city){
-   // An overhead transit line on the outside of the observation decks.
-   block(flat,edge,26*s,8.1,0,4.3,1.3,96)
-   for(let j of signs)B(glow,j>0?accent:0xff349e,26*s+j*2.17,8.2,0,.12,.23,96)
-   for(let i=-2;i<3;i++){
-    block(flat,wall,26*s,3.75,i*19,1.4,7.5,1.2)
-    B(glow,accent,26*s,3.77,i*19,.15,7.43,1.25)
-   }
-  }
-  for(const j of signs){
-   const x=(10+dx)*s,z=(13.6+dz)*j
-   for(let y of [4,8.22]){
-    const lip=garden?1.24:.45
-    B(flat,edge,x,y,z-j*7,10+lip,.38,lip)
-    B(trim,accent,x,y-.24,z-j*7,10+lip,.11,lip)
-    for(let k of signs){
-     B(flat,edge,x+k*4.92,y,z,lip,.34,14.4)
-     B(trim,accent,x+k*4.92,y-.22,z,lip,.075,14.4)
-     if(garden)B(flat,edge,x+k*5.1,y+.18,z-j*7,1.62,.27,1.68,0,0,k*.24)
-     if(snow)B(flat,0xf9ffff,x+k*4.92,y+.2,z,.55,.15,14)
-    }
-   }
-   if(market){
-    for(let i=-5;i<=5;i++)B(flat,i%2?0xc43933:0xffdb9f,x+i*.9,3.62,z-j*7.83,.91,.135,2.1,-j*.24)
-   }
-   if(city){
-    for(let k of signs)B(glow,s*j>0?0xff4eb4:accent,x+k*4.54,5.9,z-j*7.1,.14,3.42,.095)
-   }
-   const lane=[0,31,29,36,27][id]
-   gate(lane*s,25*j,8)
-   cover(22*s,34*j,5,2.9,2.55)
-   cover(39*s,37*j,8,2,1.35)
-   cover(43*s,13*j,2,8,3.7)
-   cover((lane-1.7)*s,15*j,3.8,1.6,1.21)
-   cover((lane+2.4)*s,6*j,2,5,2.8)
-   if(city){
-    cover(31*s,30*j,2,9,3.2)
-    cover(21*s,8*j,2,3,1.16)
-   }else{
-    tree(42*s,28*j,10);tree((lane+4)*s,17*j,8);tree(23*s,6*j,8)
-    if(snow){
-     cover(24*s,18*j,3.7,10,3.8)
-     tree(28*s,4*j,6.5);tree(39*s,3*j,9)
-     B(flat,0xf0faff,24*s,6.2,18*j,5.6,5.6,5.6,0,0,0,orb(12))
-     tube(edge,24*s,4.12,18*j,3.5,.8)
-    }else{
-     // Shaded side galleries with openings into both cross streets.
-     block(flat,edge,lane*s,5,15*j,10,.32,18)
-     for(let k of signs)for(let v of [7,13,21])
-      block(flat,garden?0xae3725:wall,(lane+k*4)*s,2.5,v*j,.5,5,.5)
-     if(garden)cover(33*s,20*j,1,8,2.75)
-     else for(let k=-4;k<=4;k++)B(flat,k%2?0xfc9e33:0xcf4524,(lane+k)*s,5.22,15*j,1,.14,18)
-    }
-   }
-   for(let i=0;i<3;i++)B(trim,accent,s*(4+i*1.4),.02,j*32,1,.02,.23,0,-.47*s*j)
-  }
+  if(snow)glacier(s)
+  else if(market)bazaar(s)
+  else if(city)skywalk(s)
+  else pagoda(s)
  }
  if(!scene)return
  // Set a distinct inlaid pattern around the flag on each court.
@@ -185,7 +414,7 @@ export function district({scene,arena,m,B,F,block,solid,tube,bar,shade,cargo,box
   }
   if(garden&&i%2===0)B(flat,0xf0dbcd,u*2.2,.011,v*2.2,1.05,.009,2.7,0,a,0,orb(7))
  }
- for(let i=-12;i<=12;i++){
+ if(!snow)for(let i=-12;i<=12;i++){
   B(flat,edge,4*i,.004,0,.027,.006,96)
   B(flat,edge,0,.004,4*i,96,.006,.027)
  }

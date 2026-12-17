@@ -58,16 +58,19 @@ export class HUD{
  if(type==='hurt')this.damage.push({time:t,ang:Math.atan2(d.x-g.me.x,g.me.z-d.z)})
  if(type==='spawn'&&(!d||d.id===g.me.id)){this.damage=[];this.hit=this.kill=this.killer=null}
  }
- radarMap({walls,stairs,theme}){
+ radarMap({walls,stairs,id}){
  if(this.map)return this.map
  let map=this.map=document.createElement('canvas')
  map.width=(halfWidth+1)*20;map.height=(halfDepth+1)*20
  let cx=map.getContext('2d');cx.setTransform(10,0,0,10,map.width/2,map.height/2)
  cx.fillStyle='#233645';cx.fillRect(-halfWidth,-halfDepth,2*halfWidth,2*halfDepth)
- for(const {sign,color} of sideLanes){
+ if(!id)for(const {sign,color} of sideLanes){
   cx.fillStyle='#'+color.toString(16)+'80'
-  cx.fillRect(36.5*sign-.75,-39,1.5,78)
-  for(let z of [-35,-11.1-theme.dz,0,11.1+theme.dz,35])cx.fillRect(sign*5,z-.48,sign*31.5,.96)
+  cx.fillRect(28*sign-.75,-30,1.5,60)
+  for(let z of [-29,-11.1,0,11.1,29])cx.fillRect(sign*5,z-.48,sign*23,.96)
+ }
+ if(id)for(let o of walls)if(o.y>=3&&o.h-o.y<.85&&o.w*o.d>20){
+  cx.fillStyle='#529eac';cx.fillRect(o.l,o.f,o.w,o.d)
  }
  for(let o of walls)if(o.y<1.6){
  cx.fillStyle=o.h>1.62?'#8394a0':'#536575';cx.fillRect(o.l,o.f,o.w,o.d)
@@ -225,9 +228,9 @@ export class HUD{
  text(ping,W-radarRight-radarSize/2,radarY+radarSize+15,touch?18:14,g.ping>150?gold:'#9dffd8','center',num)
  }
  if(!p.dead&&g.aim<.6){
- let hint=p.skid?'滑铲':p.prone?'趴下':p.y>=8.6?'屋顶':p.y>=4.2?'二楼':t<5?sides[p.faction]+' · '+g.arena.theme.name:''
+ let hint=p.skid?'滑铲':p.prone?'趴下':p.y>=8.6?'屋顶':p.y>=4.1?(['二楼','冰川高地','拱廊屋顶','环形天桥','临水亭阁'][g.arena.id]):t<5?sides[p.faction]+' · '+g.arena.theme.name:''
  if(!p.skid&&!p.prone&&abs(p.x)>25.8&&p.y<3)hint=g.arena.theme.lanes[p.x>0?1:0]
- if(!p.skid&&!p.prone&&g.arena.stairs.some(s=>Math.abs(p.x-s.x)<3&&Math.abs(p.z-s.start)<3.5&&Math.abs(p.y-s.lo)<1.25))hint=p.y>3?'沿黄梯登顶':'沿黄梯上楼'
+ if(!p.skid&&!p.prone&&g.arena.stairs.some(s=>Math.abs(p.x-s.x)<3&&Math.abs(p.z-s.start)<3.5&&Math.abs(p.y-s.lo)<1.25))hint=g.arena.id?'沿黄线登高':p.y>3?'沿黄梯登顶':'沿黄梯上楼'
  if(hint){
   let w=hint.length*19+35
   path(c,'#081520bc',X-w/2,H-132,X+w/2,H-132,X+w/2-9,H-103,X-w/2+9,H-103)

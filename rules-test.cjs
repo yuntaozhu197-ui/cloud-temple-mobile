@@ -331,16 +331,51 @@ console.log('PASS single-shot comet, area effects, friendly immunity, smoke visi
   const seen=new Set([at(0,0)])
   for(const i of seen)for(const n of game.nav[i])seen.add(n)
   for(const p of game.actors)assert(seen.has(at(p.x,p.z)))
-  for(let sx of [-1,1])for(let sz of [-1,1]){
-   for(const [x,z] of [[37,13],[42,42],[0,46],[8,0],[12.2+a.theme.dx,29.5+a.theme.dz]])
-    assert(seen.has(at(x*sx,z*sz)),[a.id,x,z]+' inaccessible')
-   const p=game.me
-   Object.assign(p,{x:(12.2+a.theme.dx)*sx,y:0,vy:0,z:(29.6+a.theme.dz)*sz,yaw:sz>0?0:Math.PI})
-   for(let k=0;k<350&&p.z*sz>10.4+a.theme.dz;k++)game.human(p,{...idle,z:1},1/60)
-   assert(p.y>=8.6,'roof '+[a.id,p.x,p.z,p.y])
+  assert.equal(a.stairs.length,a.id?2:8)
+  for(let s of [-1,1]){
+   for(const [x,z] of [[0,46],[47,0],[8,0]])assert(seen.has(at(s*x,z*s)),[a.id,x,z]+' disconnected')
   }
-  assert.equal(a.stairs.length,8)
+  for(const q of a.stairs.filter(q=>!q.lo)){
+   const p=game.me,sg=Math.sign(q.start)
+   const start=q.entry??29.6*sg,goal=q.landing??10.4*sg
+   assert(seen.has(at(q.x,start)))
+   Object.assign(p,{x:q.x,y:0,vy:0,z:start,yaw:sg>0?0:Math.PI})
+   for(let k=0;k<400&&(p.z-goal)*sg>0;k++)game.human(p,{...idle,z:1},1/60)
+   assert(p.y>=(a.id?q.hi-.01:8.6),'ascent '+[a.id,p.x,p.z,p.y])
+   for(let k=0;k<400&&(p.z-start)*sg<0;k++)game.human(p,{...idle,z:-1},1/60)
+   assert(p.y===0&&Math.abs(p.z-start)<.2,'descent '+[a.id,p.x,p.z,p.y])
+  }
   game.start(0,1)
+  if(a.id){
+   for(const role of ['roof','window'])for(const slot of [2,6]){
+    const bot=game.actors[slot]
+    game.spawn(bot);bot.role=role
+    for(const q of game.actors)if(q!==bot)q.dead=100
+    let reached=false,returned=false
+    for(let j=0;j<40*hz;j++){
+     game.bot(bot,1/hz)
+     if(bot.hold>0){reached=true;bot.hold=15}
+     if(reached&&bot.role==='hold'&&bot.y===0){returned=true;break}
+    }
+    assert(reached&&returned,'bot route '+[a.id,slot,role,bot.role,bot.x,bot.y,bot.z])
+   }
+   game.start(0,1)
+   const walk=(x,z,y,yaw,length)=>{
+    const p=game.me
+    Object.assign(p,{x,z,y,yaw,vy:0})
+    for(let k=0;k<hz*15&&Math.hypot(p.x-x,p.z-z)<length;k++)game.human(p,{...idle,z:1},1/hz)
+    assert(Math.hypot(p.x-x,p.z-z)>=length,'blocked '+[a.id,p.x,p.z,p.y])
+    return p.y
+   }
+   if(a.id===2)assert.equal(walk(0,23,0,0,22),0)
+   if(a.id===3){
+    assert.equal(walk(13,14.5,6.2,-Math.PI/2,26),6.2)
+    assert.equal(walk(-13,14.5,6.2,0,29),6.2)
+    assert.equal(walk(0,30,0,0,28),0)
+   }
+   if(a.id===4){assert(walk(0,30,0,0,9)>1);assert.equal(walk(0,30,0,0,25),0)}
+   game.start(0,1)
+  }
   let upper=false,entered=false
   for(let j=0;j<45*hz&&!game.done;j++){
    advance(game,1)
@@ -348,6 +383,6 @@ console.log('PASS single-shot comet, area effects, friendly immunity, smoke visi
    entered||=game.inZone.some(n=>n)
   }
   assert(upper&&entered,[a.id,upper,entered])
-  console.log('PASS',a.theme.name,seen.size,'reachable cells, four roofs and bot capture')
+  console.log('PASS',a.theme.name,seen.size,'reachable cells, accessible heights and bot capture')
  }
 }
