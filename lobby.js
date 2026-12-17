@@ -145,7 +145,7 @@ export function wireLobby({cfg,locker,save,modal,notice,connect,back,prepare,liv
    return '<div class="mate'+(you?' you':'')+'">'+tile(s.skin)+'<span>'+names[s.nick]+(you?' · 你':'')+'</span><small class="'+(owner?'owner':s.ready?'ready':'idle')+'">'+(s.result?'结算中':owner?'房主':s.ready?'已准备':'未准备')+'</small></div>'
   }).join('')+'</div>'
  }).join('')
- let content='<div class="teams">'+panels+'</div>'+weapon()+appearance(o.slots[o.me].skin)+'<div class="share"><div id="qr"></div><div>'+(location.protocol==='https:'?'扫码或分享链接，跨网加入':'同一网络扫码或分享链接')+'<input readonly id="invite" aria-label="邀请链接"><button id="copy">复制链接</button>'+(localLinks.length>1?'<button id="alt">切换网卡</button>':'')+'</div></div><div class="roomTip">'+(host?'换图后需重新准备，开局时空位由电脑补齐。':'更换角色、武器或队伍后，请重新准备。')+'</div>'
+ let content='<div class="teams">'+panels+'</div>'+weapon()+appearance(o.slots[o.me].skin)+'<div class="share"><div id="qr"></div><div>'+(location.protocol==='https:'?'扫码或分享链接，跨网加入':'同一网络扫码或分享链接')+'<input readonly id="invite" aria-label="邀请链接"><button id="copy">复制链接</button>'+(localLinks.length>1?'<button id="alt">切换网卡</button>':'')+'</div></div><div class="roomTip">'+(host?'换图或调整人机难度后需重新准备，空位由人机补齐。':'更换角色、武器或队伍后，请重新准备。')+'</div>'
  const first=host?['开始对战',()=>{activate();client.send({k:'run'})}]:
    [ready?'取消准备':'准备',()=>client.send({k:'ready',value:!ready})]
  const acts=[first,['换队',()=>client.send({k:'side'})],['退出',back]]
@@ -159,7 +159,13 @@ export function wireLobby({cfg,locker,save,modal,notice,connect,back,prepare,liv
  if(host)map.onclick=()=>pickMap('roomMap',id,map=>{
   setMap(map);client.send({k:'map',map})
  })
- $('heading').append(map,status)
+ const level=document.createElement('button')
+ level.id='roomLevel';level.disabled=!host
+ level.textContent=o.elite?'人机 · 超强':'人机 · 标准'
+ level.title=host?'点击切换标准和超强人机':'由房主选择人机难度'
+ level.setAttribute('aria-pressed',String(!!o.elite))
+ if(host)level.onclick=()=>client.send({k:'elite',value:!o.elite})
+ $('heading').append(map,level,status)
  $('buttons').firstChild.disabled=!!(host&&waiting)
  document.querySelector('.editLook').onclick=()=>locker.open(+(o.me>=TEAM),skin=>{
   client.profile.skin=skin;client.send({k:'skin',skin})

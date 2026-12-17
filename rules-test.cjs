@@ -386,3 +386,42 @@ console.log('PASS single-shot comet, area effects, friendly immunity, smoke visi
   console.log('PASS',a.theme.name,seen.size,'reachable cells, accessible heights and bot capture')
  }
 }
+
+{
+ const bots=Array(8).fill(null)
+ for(let i=0;i<5;i++){
+  const jobs=new Set(),last=[-100,-100]
+  let clouds=0,upper=0,back=0,together=false
+  const g=new Match((k,d)=>{
+   if(k==='shot'){
+    if(d.a.y>=4&&d.a.weapon===1)upper++
+    if(d.a.role==='rear')back++
+   }
+   if(k==='toss'){
+    assert.equal(d.kind,'smoke')
+    assert.equal(d.a.smoke,0)
+    assert(g.time-last[d.a.team]>=10.99)
+    last[d.a.team]=g.time
+   }
+   if(k==='puff'&&d.kind==='smoke')clouds++
+  },api.exports.arenaFor(i))
+  for(let n=0;n<3;n++){
+   last.fill(-100);g.start(0,3)
+   for(let j=0;j<60*65&&!g.done;j++){
+    g.update(1/60,null,bots)
+    if(!j)assert.deepEqual(g.actors.slice(4).map(a=>a.role),['hold','wing','rear','roof'])
+    for(const p of g.actors)jobs.add(p.role)
+    if(g.inZone.some(n=>n>=2))together=true
+   }
+  }
+  console.log('Elite',i,'smokes',clouds,'overwatch shots',upper,'rear shots',back)
+  assert(clouds&&upper&&back&&together&&jobs.has('second'))
+ }
+ const g=setup(0,true)
+ g.setDifficulty(3);advance(g,1)
+ assert.equal(g.actors[6].role,'rear')
+ g.actors[4].dead=2;advance(g,23)
+ assert(['hold','wing'].includes(g.actors[6].role))
+ g.setDifficulty(1);advance(g,10);assert.equal(g.level,1)
+ console.log('PASS elite assignments, reinforcement, shared smoke cooldown and return to standard')
+}

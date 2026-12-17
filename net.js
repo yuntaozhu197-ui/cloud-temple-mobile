@@ -53,7 +53,7 @@ export class Net{
  this.flip=own===TEAM
  this.id=i=>g.actors[this.order.indexOf(i)]
  let slots=this.order.map(i=>o.slots[i])
- g.start(slots[0].gun,1,slots[0].nick,slots)
+ g.start(slots[0].gun,o.elite?3:1,slots[0].nick,slots)
  g.actors.forEach((a,j)=>{a.slot=this.order[j];a.faction=Number(a.slot>=TEAM)})
  this.frameTime=this.lastItem=this.jumped=this.justLoaded=0;this.game=g;this.fresh=true;this.buffer=[];this.history=[];this.errX=this.errZ=0;this.sent=0;this.lastFire=-10000
  this.lastCmd=-1;this.shown=null;this.yDrift=0;this.jitter=0;this.prevMS=null
@@ -70,7 +70,7 @@ export class Net{
  for(let i=0;i<COUNT;i++){
  let a=this.id(i),v=rows[i]
  let respawn=a.dead&&v[7]===0
- a.nemesis=this.order.indexOf(v[24])
+ a.nemesis=this.order.indexOf(v[24]);a.duty=v[25]||0
  const state=v[21]|0
  if(a!==p||respawn||this.fresh||now-(this.lastItem||-2000)>min(1100,this.ping+110)||v[20]>=this.lastItem){a.frag=(state>>1)&1;a.smoke=(state>>2)&1}
  if(a!==p){a.prone=!!(state&1);a.aim=v[22]/100;a.kick=v[23]/100}

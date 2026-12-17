@@ -141,7 +141,7 @@ function settings(){
  modal('settings','游戏设置',(mode==='menu'?nickname(cfg):'')+`<label>视角灵敏度 <b id="sv">${cfg.sens}%</b><input type="range" min="20" max="240" step="5" value="${cfg.sens}" id="sens"></label>
  <label>音效音量 <b id="vv">${cfg.muted?0:cfg.volume}%</b><input type="range" min="0" max="100" value="${cfg.muted?0:cfg.volume}" id="vol"></label>
  <label>背景音乐 <b id="mv">${cfg.music}%</b><input type="range" min="0" max="100" value="${cfg.music}" id="music"></label>
- `+segmented('画面质量','quality',['流畅','标准','高清'])+(net?'':segmented('对手难度','level',['轻松','标准','挑战'])),[['完成',closeDialog]])
+ `+segmented('画面质量','quality',['流畅','标准','高清'])+(net?'':segmented('人机难度','level',['轻松','标准','挑战','超强'])),[['完成',closeDialog]])
  bindChoice(cfg,save,'nick')
  for(const el of document.querySelectorAll('.segments button'))el.onclick=()=>{
   const row=el.parentElement
@@ -149,7 +149,7 @@ function settings(){
   for(const b of row.children)b.setAttribute('aria-pressed',String(b===el))
   save()
   if(row.id==='quality')resize()
-  else if(match)match.level=cfg.level
+  else if(match)match.setDifficulty(cfg.level)
  }
  $('sens').oninput=()=>{cfg.sens=+$('sens').value;$('sv').textContent=cfg.sens+'%';save()}
  $('vol').oninput=()=>{cfg.volume=+$('vol').value;cfg.muted=cfg.volume===0;$('vv').textContent=cfg.volume+'%';save()}

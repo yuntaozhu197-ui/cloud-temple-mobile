@@ -156,3 +156,19 @@
  #roomMap{font-size:11px}
  #chooseMap svg{display:none}
 }
+
+#roomLevel{margin-left:.6em;font-size:14px;vertical-align:middle;padding:.4em .75em;font-weight:700;color:#b9e4f4;border:1px solid #a1deff6b;background:#59bcff12}
+#roomLevel:enabled:after{content:' ⇄'}
+#roomLevel:disabled{cursor:default}
+#roomLevel[aria-pressed=true],#level button:last-child[aria-pressed=true]{color:#ffcb86;background:#b949183d;border-color:#ff8e4c}
+#level button{white-space:nowrap}
+@media(max-width:740px),(max-height:440px){
+ #roomLevel{font-size:12px;padding:.39em .6em}
+ #level button{padding:6px 10px}
+}
+@media(max-width:585px){
+ #roomLevel{font-size:11px;padding:.38em .45em}
+ #roomMap{margin-left:.4em}
+ .waitingStatus{margin-left:.5em}
+ #level button{padding:6px}
+}

@@ -2,7 +2,7 @@ import {V,PI,clamp,min,max,abs,hypot,cos,sin} from './art.js'
 import {colors} from './scene.js'
 import {zonesize,halfWidth,halfDepth,sideLanes} from './map.js'
 import {guns} from './weapons.js'
-import {TEAM,sides} from './rules.js'
+import {TEAM,sides,duty,dutyNames} from './rules.js'
 import {canSee,GOAL} from './match.js'
 export const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')
 const percent=s=>(Math.round(clamp(s/GOAL)*1000+1e-7)/10).toFixed(1)+'%'
@@ -201,7 +201,10 @@ export class HUD{
   const cell=this.atlas.naturalWidth/3
   c.drawImage(this.atlas,(a.skin%3)*cell,Math.floor(a.skin/3)*cell,cell,cell,x+1,y+1,25,25)
  }else text(i+1,x+12.5,y+14,18,'#041822','center',num)
- text(a.name,x+33,y+13,touch?18:16,a.dead?'#bdc4cc':white,'left')
+ const job=g.level===3&&i&&!a.dead?dutyNames[g.online?a.duty:duty(a,t)]:''
+ const size=job?min(touch?17:16,114/a.name.length):touch?18:16
+ text(a.name,x+33,y+13,size,a.dead?'#bdc4cc':white,'left')
+ if(job)text(job,x+186,y+13,14,job==='投烟'?gold:'#84ecdd','right')
  box(x,y+27,193,4,'#0d2029e6')
  box(x,y+27,193*clamp(a.hp/100),4,a.hp<32?red:i?'#e4f6ff':gold)
  if(a.dead)text(Math.ceil(a.dead),x+184,y+14,16,gold,'right',num)
@@ -228,7 +231,7 @@ export class HUD{
  text(ping,W-radarRight-radarSize/2,radarY+radarSize+15,touch?18:14,g.ping>150?gold:'#9dffd8','center',num)
  }
  if(!p.dead&&g.aim<.6){
- let hint=p.skid?'滑铲':p.prone?'趴下':p.y>=8.6?'屋顶':p.y>=4.1?(['二楼','冰川高地','拱廊屋顶','环形天桥','临水亭阁'][g.arena.id]):t<5?sides[p.faction]+' · '+g.arena.theme.name:''
+ let hint=p.skid?'滑铲':p.prone?'趴下':p.y>=8.6?'屋顶':p.y>=4.1?(['二楼','冰川高地','拱廊屋顶','环形天桥','临水亭阁'][g.arena.id]):t<5?sides[p.faction]+' · '+g.arena.theme.name+(g.level===3?' · 超强':''):''
  if(!p.skid&&!p.prone&&abs(p.x)>25.8&&p.y<3)hint=g.arena.theme.lanes[p.x>0?1:0]
  if(!p.skid&&!p.prone&&g.arena.stairs.some(s=>Math.abs(p.x-s.x)<3&&Math.abs(p.z-s.start)<3.5&&Math.abs(p.y-s.lo)<1.25))hint=g.arena.id?'沿黄线登高':p.y>3?'沿黄梯登顶':'沿黄梯上楼'
  if(hint){

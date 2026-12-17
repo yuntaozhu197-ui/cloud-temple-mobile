@@ -10,7 +10,7 @@ import {arenaFor} from './map.js'
 import {Match} from './match.js'
 import {outfits,skinId,validSkin} from './crew.js'
 import {packWorld} from './items.js'
-import {TEAM,COUNT,entries,preset} from './rules.js'
+import {TEAM,COUNT,entries,preset,duty} from './rules.js'
 import {guns,names} from './weapons.js'
 const page=readFileSync(join(__dirname,'..','烬港行动4v4.html'))
 const cloud=!!process.env.RENDER
@@ -59,7 +59,7 @@ const reject=(ws,msg)=>{send(ws,{k:'error',msg});ws.close()}
 const seatInfo=s=>s?{nick:s.nick,gun:s.gun,skin:s.skin,bot:!s.ws,ready:!!s.ready,result:!!s.result}:null
 function lobby(r){
  if(!r.host?.ws)r.host=connected(r)[0]
- for(let p of connected(r))if(!p.result)send(p.ws,{k:'lobby',map:r.map,code:r.code,me:person(r,p),token:p.token,host:person(r,r.host),slots:r.seats.map(seatInfo)})
+ for(let p of connected(r))if(!p.result)send(p.ws,{k:'lobby',elite:r.elite,map:r.map,code:r.code,me:person(r,p),token:p.token,host:person(r,r.host),slots:r.seats.map(seatInfo)})
 }
 function add(r,ws,info){
  let pos=entries.find(i=>!r.seats[i])
@@ -71,12 +71,13 @@ function add(r,ws,info){
  lobby(r)
 }
 function begin(r,p){
- send(p.ws,{k:'begin',map:r.map,me:person(r,p),slots:r.seats.map(seatInfo),code:r.code,token:p.token})
+ send(p.ws,{k:'begin',elite:r.elite,map:r.map,me:person(r,p),slots:r.seats.map(seatInfo),code:r.code,token:p.token})
 }
 function prepare(r){
  const bag=names.map((_,i)=>i).filter(i=>!r.seats.some(q=>q?.nick===i))
  const choices=outfits(r.seats.filter(Boolean).map(q=>q.skin),COUNT-connected(r).length)
- for(let i=0;i<COUNT;i++)if(!r.seats[i])r.seats[i]={skin:choices.splice(randomInt(choices.length),1)[0],nick:bag.splice(randomInt(bag.length),1)[0],gun:preset[i]}
+ const missing=[0,0]
+ for(let i=0;i<COUNT;i++)if(!r.seats[i])r.seats[i]={skin:choices.splice(randomInt(choices.length),1)[0],nick:bag.splice(randomInt(bag.length),1)[0],gun:r.elite?missing[+(i>=TEAM)]++:preset[i]}
  r.phase='loading';r.deadline=performance.now()+15000;r.events=[]
  let m=r.match=new Match((type,d)=>{
  const E=r.events
@@ -88,7 +89,7 @@ function prepare(r){
  case 'spawn':E.push([3,d.id]);break
  }
  },arenaFor(r.map))
- m.start(0,1,0,r.seats);r.events=[]
+ m.start(0,r.elite?3:1,0,r.seats);r.events=[]
  for(let p of connected(r))begin(r,p)
 }
 function run(r,now){
@@ -101,12 +102,12 @@ function publish(r){
  let m=r.match
  let state=JSON.stringify([Math.round(m.time*1000),...m.score.map(t=>Math.round(t*1000)),...m.inZone,m.actors.map(a=>[
  pack(a.x),pack(a.y),pack(a.z),Math.round(a.yaw*1000),Math.round(a.pitch*1000),pack(a.eye),Math.ceil(a.hp),pack(a.dead),a.mag,pack(a.reload),pack(a.move),pack(a.pass),a.kills,a.deaths,Math.floor(a.occupy),a.streak,pack(a.vy),+!!r.seats[a.id].ws,pack(a.skid),a.skid>0?Math.round(a.heading*1000):0,r.seats[a.id].cmd?.ack||0,
- +a.prone|a.frag<<1|a.smoke<<2,pack(a.aim),pack(a.kick),a.nemesis]),r.events,m.done,packWorld(m)])
+ +a.prone|a.frag<<1|a.smoke<<2,pack(a.aim),pack(a.kick),a.nemesis,r.elite&&!r.seats[a.id].ws?duty(a,m.time):0]),r.events,m.done,packWorld(m)])
  r.events=[]
  for(let p of connected(r))if((p.loaded||m.done)&&p.ws.readyState===1&&(p.ws.bufferedAmount<16384||m.done))p.ws.send(state)
  if(m.done){
  r.phase='lobby';r.match=null;r.rematch=true
- r.seats=r.seats.map(p=>p.ws?Object.assign(p,{cmd:empty(),last:0,loaded:false,ready:false,result:true,resultMap:r.map,again:false}):null)
+ r.seats=r.seats.map(p=>p.ws?Object.assign(p,{cmd:empty(),last:0,loaded:false,ready:false,result:true,resultMap:r.map,resultElite:r.elite,again:false}):null)
  if(!connected(r).length)rooms.delete(r.code)
  else lobby(r)
  }
@@ -132,7 +133,7 @@ function handle(ws,o){
  }else{
  if(rooms.size>=12)return reject(ws,'房间已满，请稍后再试')
  let code;do{code=String(randomInt(100000,1000000))}while(rooms.has(code))
- r={code,map:mapId(o.map),seats:Array(COUNT).fill(null),phase:'lobby'}
+ r={code,elite:false,map:mapId(o.map),seats:Array(COUNT).fill(null),phase:'lobby'}
  rooms.set(code,r)
  }
  return add(r,ws,o)
@@ -141,15 +142,19 @@ function handle(ws,o){
  if(p.result){
   if(!['again','return'].includes(o.k))return
   p.result=false
-  p.again=p.ready=o.k==='again'&&r.map===p.resultMap
-  if(o.k==='again'&&!p.again)send(ws,{k:'note',msg:'房主已换图，请确认后重新准备'})
+  p.again=p.ready=o.k==='again'&&r.map===p.resultMap&&r.elite===p.resultElite
+  if(o.k==='again'&&!p.again)send(ws,{k:'note',msg:'房间设置已变化，请重新准备'})
   if(!p.again)r.rematch=false
   if(r.rematch&&connected(r).every(q=>q.again))prepare(r)
   else lobby(r)
   return
  }
- if(o.k==='map'&&r.host===p&&validMap(o.map)&&o.map!==r.map){
-  r.map=o.map;r.rematch=false
+ const mapChange=o.k==='map'&&validMap(o.map)&&o.map!==r.map
+ const botChange=o.k==='elite'&&typeof o.value==='boolean'&&o.value!==r.elite
+ if(r.host===p&&(mapChange||botChange)){
+  if(mapChange)r.map=o.map
+  else r.elite=o.value
+  r.rematch=false
   for(const q of connected(r))q.ready=q.again=false
   lobby(r)
   return

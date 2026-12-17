@@ -94,11 +94,19 @@ export class Match{
  let list=lineup(nick)
  this.actors=list.map((n,id)=>{
  let slot=roster?.[id]
- return {arena:this.arena,name:names[slot?.nick??n],id,slot:id,skin:skinId(slot?.skin??(id?others[id-1]:skin)),team:+(id>=TEAM),faction:+(id>=TEAM),nemesis:-1,kills:0,deaths:0,occupy:0,streak:0,weapon:slot?.gun??(id?preset[id]:weapon)}
+ return {arena:this.arena,name:names[slot?.nick??n],id,slot:id,skin:skinId(slot?.skin??(id?others[id-1]:skin)),team:+(id>=TEAM),faction:+(id>=TEAM),nemesis:-1,kills:0,deaths:0,occupy:0,streak:0,weapon:slot?.gun??(id?(difficulty===3&&id===5?3:preset[id]):weapon)}
  })
  this.me=this.actors[0];this.actors.forEach(a=>this.spawn(a))
  this.point=this.arena.point;this.owner=-1;this.inZone=[0,0];this.contested=false
  this.event('zone',this.point)
+ }
+ setDifficulty(level){
+  if(this.online||level===this.level)return
+  this.level=level;this.orders=[{},{}];this.nextOrders=0
+  for(const a of this.actors)if(a!==this.me){
+   a.aim=0;a.attack=null;a.smokingUntil=0;a.rotated=false;a.way=[];a.wait=0
+   if(!a.route){a.role='';a.hold=0}
+  }
  }
  get aim(){return this.me?.aim||0}
  get kick(){return this.me?.kick||0}
@@ -107,7 +115,7 @@ export class Match{
  Object.assign(a,{x:[0,-2.64,2.78,-5.5][j]*side,z:(j===0?40.6:j>=3?40:38+rd())*side,y:0,vy:0,eye:1.59,hp:100,dead:0,pass:1.9,
  last:0,yaw:a.team?PI:0,pitch:0,move:0,gait:0,cool:.29,mag:guns[a.weapon].cap,reload:0,aim:0,kick:0,sprint:false,skid:0,skidCD:0,heading:0,wasLow:false,
  prone:false,standLock:false,frag:1,smoke:1,throwCD:0,
- role:'',route:null,hold:0,sense:.2,attack:null,delay:.36,way:[],wait:0,phase:rd()*6,stuck:0,step:0,strafe:rd()>.5?1:-1})
+ smokingUntil:0,rotated:false,lastContact:-100,role:'',route:null,hold:0,sense:.2,attack:null,delay:.36,way:[],wait:0,phase:rd()*6,stuck:0,step:0,strafe:rd()>.5?1:-1})
  this.event('spawn',a)
  }
  load(a=this.me){
@@ -135,7 +143,7 @@ export class Match{
  a.pitch=clamp(a.pitch+w.kick*(1-.55*a.aim),-1.45,1.45)
  a.yaw+=(rd()-.5)*w.kick*.59
  }else{
- const d=dist(a,target),accuracy=this.online?.9:a.team?[.52,.83,1.15][this.level]:.9
+ const d=dist(a,target),accuracy=this.level===3?(a.weapon===1?2.45:1.55):this.online?.9:a.team?[.52,.83,1.15][this.level]:.9
  let s=(.45+.04*d+target.move*.079)/accuracy
  main=V(target.x+(rd()-.5)*s*2-x,target.y+target.eye-.25+(rd()-.5)*s*1.55-y,target.z+(rd()-.5)*s*2-z).normalize()
  }
@@ -170,7 +178,7 @@ export class Match{
  if(visualOnly)return
  if(victim&&victim.pass<=0){
  let dmg=w.dmg*(length<=w.range?1:max(.63,1-(length-w.range)*.019))
- if(target)dmg*=this.online?.55:a.team?[.38,.55,.77][this.level]:.57
+ if(target)dmg*=this.level===3?.85:this.online?.55:a.team?[.38,.55,.77][this.level]:.57
  this.damage(a,victim,Math.round(dmg*(head?1.65:1)),head)
  }
  }
@@ -234,7 +242,7 @@ export class Match{
  update(dt,c,inputs=null){
  if(this.done)return
  dt=min(dt,LIMIT-this.time)
- if(this.time>=this.nextOrders){teamOrders(this,inputs);this.nextOrders=this.time+.65}
+ if(this.time>=this.nextOrders){teamOrders(this,inputs);this.nextOrders=this.time+(this.level===3?.32:.65)}
  for(let a of this.actors){
  if(a.dead){a.dead=max(0,a.dead-dt);if(a.dead<1e-8){this.spawn(a)}continue}
  this.progress(a,dt)
