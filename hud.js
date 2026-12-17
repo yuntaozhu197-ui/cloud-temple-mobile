@@ -1,4 +1,5 @@
 import {V,PI,clamp,min,max,abs,hypot,cos,sin} from './art.js'
+import {key} from './bindings.js'
 import {colors} from './scene.js'
 import {zonesize,halfWidth,halfDepth,sideLanes} from './map.js'
 import {guns} from './weapons.js'
@@ -240,7 +241,7 @@ export class HUD{
   text(hint,X,H-117,17,gold)
  }
  }
- if(!compressed&&!touch)text(g.online?'ESC  菜单    /    TAB  战绩':'ESC  暂停    /    TAB  战绩',rosterX,rosterY+177,14,'#e7ecf1','left')
+ if(!compressed&&!touch)text((g.online?'ESC  菜单':'ESC  暂停')+'    /    '+key('Tab')+'  战绩',rosterX,rosterY+177,14,'#e7ecf1','left')
  this.feed=this.feed.filter(k=>t-k.time<(touch?2.8:3.8)).slice(0,touch?2:3)
  if(!portrait)for(let i=0;i<this.feed.length;i++){
  let k=this.feed[i],x=rosterX,y=rosterY+(touch?178:207)+i*28
@@ -291,7 +292,7 @@ export class HUD{
  text((k.head?'精准淘汰  ':'淘汰  ')+k.t.name+(p.streak>1?'    '+p.streak+' 连击':''),X,Y+103,16,gold)
  }else if(p.pass>0)text('出生保护',X,Y+98,touch?18:14,blue)
  if(p.reload){text('换弹中',X,Y+53,touch?18:15);box(X-48,Y+69,96,4,dark);box(X-48,Y+69,96*clamp(1-p.reload/w.reload),4,gold)}
- else if(low)text(touch?'弹量不足':'换弹  R',X,Y+59,touch?18:15,gold)
+ else if(low)text(touch?'弹量不足':'换弹  '+key('KeyR'),X,Y+59,touch?18:15,gold)
  const y=H-max(bottomInset+8,touch?18:24)
  c.save();c.translate(X,y)
  // Single locked loadout above the health bar. Use the same silhouette as the menu.
@@ -315,17 +316,20 @@ export class HUD{
  box(-94,-16,241*clamp(p.hp/100),11,p.hp<=32?red:'#e6f5ff')
  for(let j=1;j<4;j++)box(-94+j*241/4,-16,1.3,11,'#07142199')
  c.restore()
- if(!touch)for(const [j,n,label,key] of [[0,p.frag,'手榴弹','G'],[1,p.smoke,'烟雾弹','H']]){
+ if(!touch)for(const [j,n,label,binding] of [[0,p.frag,'手榴弹',key('KeyG')],[1,p.smoke,'烟雾弹',key('KeyH')]]){
   const x=X-354+j*97
   c.globalAlpha=n?1:.54;box(x,y-66,91,56,dark);box(x,y-66,91,2,j?'#99dffc':gold)
-  text(label,x+45,y-48,15);text(key+'   × '+n,x+45,y-25,16,n?gold:white)
+  text(label,x+45,y-48,15);text(binding+' × '+n,x+45,y-25,binding.length>4?13:16,n?gold:white)
   c.globalAlpha=1
  }
  if(!touch&&!compressed&&t<9){
  c.globalAlpha=clamp(9-t)
  box(24,H-163,380,60,dark)
- text('W 前进    A / D 横移    S 后退    Ctrl 下蹲',214,H-145,15)
- text('Shift 冲刺 + Ctrl 滑铲    Z 趴下    右键开关镜    R 换弹',214,H-119,15)
+ const tips=[key('KeyW')+' 前进    '+key('KeyA')+' / '+key('KeyD')+' 横移    '+key('KeyS')+' 后退    '+key('ControlLeft')+' 下蹲',key('ShiftLeft')+' 冲刺 + '+key('ControlLeft')+' 滑铲    '+key('KeyZ')+' 趴下    '+key('Mouse2')+' 开关镜    '+key('KeyR')+' 换弹']
+ for(let i=0;i<2;i++){
+  c.font='700 15px'+cn
+  text(tips[i],214,H-145+26*i,min(15,5400/c.measureText(tips[i]).width))
+ }
  c.globalAlpha=1
  }}
  if(this.medal&&t-this.medal.time<2.82){

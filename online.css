@@ -172,3 +172,50 @@
  .waitingStatus{margin-left:.5em}
  #level button{padding:6px}
 }
+
+#editControls{color:#ffd17d!important;border-color:#ffd17d88!important;white-space:nowrap}
+#controls{display:grid;place-items:center;background:#020912df;z-index:13}
+#keyBar{width:min(96vw,960px);max-height:96dvh;background:linear-gradient(118deg,#1b3242,#0a1521);border-top:3px solid var(--gold);padding:clamp(9px,2.7dvh,24px);box-shadow:0 12px 90px #000a;overflow:auto;touch-action:pan-y}
+#keyTop,#adjust,#adjust label,#mouseKeys{display:flex;align-items:center;gap:clamp(4px,.7vw,10px)}
+#keyTop strong{margin-right:.8em;font-size:clamp(17px,2vw,25px);letter-spacing:.08em}
+#keyTop span{flex:1}
+#keyBar button{border:1px solid #94bbd44d;background:#0e1c2bc9;font-size:clamp(12px,1.45vw,16px);white-space:nowrap;padding:.5em .86em;font-weight:600;min-height:32px}
+#keyBar button[aria-pressed=true],#keyBar button:hover{background:#48391f;color:var(--gold);border-color:#ffbd49}
+#keyBar #keySave{background:var(--gold);color:#0c1924;border-color:transparent;min-width:5em}
+#keyHint{color:#bbd2e1;font-size:clamp(12px,1.35vw,15px);padding:1.6dvh 0;line-height:1.4}
+#keyGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:clamp(4px,1dvh,10px)}
+#keyGrid>button{display:flex;justify-content:space-between;align-items:center;gap:3px;padding:.55em .65em;font-weight:500}
+#keyBar kbd{font:bold 1em Arial;color:#ffce78;background:#ffb52d12;padding:.23em .39em;border-bottom:2px solid #ffb52d80}
+#mouseKeys{gap:3px}
+#mouseKeys button{flex:1;padding:.5em .15em;color:#ffcf7b}
+#mouseKeys button:disabled{opacity:.56;cursor:default}
+#controls:not(.mobileEdit) #adjust,#controls:not(.mobileEdit) #dock,#controls.mobileEdit #keyGrid{display:none}
+#controls.mobileEdit{background-color:#03121ed6;background-image:linear-gradient(#8bd4f018 1px,transparent 1px),linear-gradient(90deg,#8bd4f018 1px,transparent 1px);background-size:5% 10%;align-items:start}
+#controls.mobileEdit #keyBar{z-index:17;position:absolute;top:max(5px,env(safe-area-inset-top));width:min(82vw,795px);padding:1.2dvh 1.25vw}
+#controls.mobileEdit.bottomDock #keyBar{top:auto;bottom:max(5px,env(safe-area-inset-bottom))}
+#adjust{justify-content:space-between;color:white;margin-top:1dvh;font-size:clamp(12px,1.45vw,16px);white-space:nowrap}
+#adjust b{color:var(--gold);width:4.5em}
+#adjust output{width:3.1em;font-variant-numeric:tabular-nums}
+#adjust input{margin:0;width:min(11vw,120px);touch-action:none;accent-color:var(--gold)}
+.mobileEdit #keyHint{text-align:center;padding:.65dvh 0 0}
+#touch.editing{z-index:14}
+#touch.editing>*{display:flex!important;cursor:move;border:1px solid #d5efffab;background:#102438a1}
+#touch.editing>.chosen{outline:2px solid var(--gold);outline-offset:2px;background:#aa6a1759;z-index:2}
+#touch.editing>.collision{outline:3px solid #ff5348}
+#touch.editing:has(.collision)~#controls #keyHint{color:#ff968c}
+#controls.mobileEdit{z-index:auto}
+#controls.mobileEdit:before{content:'';position:absolute;inset:0;background:inherit;z-index:12}
+@media(max-height:520px),(max-width:790px){
+ #keyTop strong{display:none}
+ #keyBar button{padding:.36em .66em}
+ #keyBar #keySave{min-width:3.4em}
+ #keyGrid>button{padding:.28em .48em}
+ #keyBar kbd{padding:.14em .24em}
+ #keyHint{padding:1dvh 0}
+ #controls.mobileEdit #keyBar{width:min(94vw,620px)}
+ #keyBar{padding:1.5dvh 1vw}
+}
+@media(max-width:660px){
+ #keyGrid{grid-template-columns:repeat(3,1fr)}
+ #keyTop button,#adjust button{font-size:11px;padding:.3em .48em}
+}

@@ -1,3 +1,4 @@
+import {bindings,key,mapped} from './bindings.js'
 import {mapId,arenas} from './arenas.js'
 import {wireLobby,nickname,closePicker,bindChoice} from './lobby.js'
 import {wardrobe} from './wardrobe.js'
@@ -17,7 +18,7 @@ cfg.skin=skinId(cfg.skin)
 if(!cfg.layout4){cfg.gun=cfg.gun===4?0:cfg.gun>4?cfg.gun-1:cfg.gun;cfg.layout4=true}
 if(!guns[cfg.gun])cfg.gun=0
 const locker=wardrobe(cfg,save)
-const keys=new Set()
+const keys=new Set(),editor=bindings(cfg,save)
 let c={},jx=0,jz=0,joyID=null,lookID=null,oldX=0,oldY=0,down=false,lastStep=-1,noteID
 function stance(down=false,flat=false){
   lowToggle=down;prone=flat
@@ -111,6 +112,7 @@ function stop(){
  touch.hidden=true
 }
 function back(){
+ editor.close()
  closePicker()
  locker.close()
  net?.close();net=null;mode='menu';dialog='';stop()
@@ -141,7 +143,8 @@ function settings(){
  modal('settings','游戏设置',(mode==='menu'?nickname(cfg):'')+`<label>视角灵敏度 <b id="sv">${cfg.sens}%</b><input type="range" min="20" max="240" step="5" value="${cfg.sens}" id="sens"></label>
  <label>音效音量 <b id="vv">${cfg.muted?0:cfg.volume}%</b><input type="range" min="0" max="100" value="${cfg.muted?0:cfg.volume}" id="vol"></label>
  <label>背景音乐 <b id="mv">${cfg.music}%</b><input type="range" min="0" max="100" value="${cfg.music}" id="music"></label>
- `+segmented('画面质量','quality',['流畅','标准','高清'])+(net?'':segmented('人机难度','level',['轻松','标准','挑战','超强'])),[['完成',closeDialog]])
+ `+segmented('画面质量','quality',['流畅','标准','高清'])+(net?'':segmented('人机难度','level',['轻松','标准','挑战','超强'])),[['完成',closeDialog],['自定义键位',()=>editor.start(mobile)]])
+ $('buttons').lastChild.id='editControls'
  bindChoice(cfg,save,'nick')
  for(const el of document.querySelectorAll('.segments button'))el.onclick=()=>{
   const row=el.parentElement
@@ -157,14 +160,14 @@ function settings(){
  $('vol').onchange=()=>audio.tap()
 }
 function help(){
- modal('help','操作说明',mobile?'<p>横屏游玩，左下摇杆移动，向前推到底冲刺。滑动右侧空白区域转动视角。</p><p>左右两侧都能按住开火，右侧开火键还可拖动瞄准。点准星开镜，蹲姿键切换蹲站。右下角趴下键再按一次起身。左下方两格道具各可用一次。冲刺时点蹲姿键滑铲，结束自动起身。</p><p>两侧小路都能通往中央据点。沿黄色标记可前往各图高处。开局后武器锁定，联机菜单不会暂停比赛。</p>':
- [['前进 / 左右 / 后退','W　/　A D　/　S 或 ↓'],['下蹲 / 冲刺','按住 Ctrl　/　按住 Shift'],['趴下 / 起身','Z 切换'],['手榴弹 / 烟雾弹','G　/　H'],['射击','左键或 F，按住连续射击'],['开镜 / 关镜','单击右键或 Q 切换'],['鼠标未锁定时','拖动转向，按 L 重试锁定'],['换弹 / 跳跃','R　/　空格'],['滑铲','冲刺时轻按 Ctrl，结束自动站起'],['前往高处','沿黄色标记前进'],['两侧路线','可从左右两路进入据点'],['查看战绩','按住 Tab'],['游戏菜单 / 释放鼠标','Esc 或 P']].map(a=>'<div class="row">'+a[0]+'<b>'+a[1]+'</b></div>').join(''),[['知道了',closeDialog]])
+ modal('help','操作说明',mobile?'<p>横屏游玩，摇杆移动，向前推到底冲刺。滑动右侧空白区域转动视角。</p><p>左右两侧都能按住开火，右侧开火键还可拖动瞄准。点准星开镜，蹲姿键切换蹲站。趴下键再按一次起身。两格道具各可用一次。冲刺时点蹲姿键滑铲，结束自动起身。</p><p>两侧小路都能通往中央据点。沿黄色标记可前往各图高处。开局后武器锁定，联机菜单不会暂停比赛。</p>':
+ [['前进 / 左右 / 后退',key('KeyW')+' / '+key('KeyA')+' '+key('KeyD')+' / '+key('KeyS')],['下蹲 / 冲刺',key('ControlLeft')+' / '+key('ShiftLeft')],['趴下 / 起身',key('KeyZ')+' 切换'],['手榴弹 / 烟雾弹',key('KeyG')+' / '+key('KeyH')],['射击',key('Mouse0')+' 或 '+key('KeyF')+'，按住连射'],['开镜 / 关镜',key('Mouse2')+' 或 '+key('KeyQ')+' 切换'],['鼠标未锁定时','拖动转向，按 '+key('KeyL')+' 重试锁定'],['换弹 / 跳跃',key('KeyR')+' / '+key('Space')],['滑铲','冲刺时轻按 '+key('ControlLeft')+'，结束自动站起'],['前往高处','沿黄色标记前进'],['查看战绩','按住 '+key('Tab')],['游戏菜单 / 释放鼠标','Esc 或 '+key('KeyP')]].map(a=>'<div class="row">'+a[0]+'<b>'+a[1]+'</b></div>').join(''),[['知道了',closeDialog]])
 }
 function rules(){
  modal('rules','对局规则','<p>蓝队与红队各 4 人，争夺地图中央的唯一据点。首发武器整局锁定，复活后仍使用同一把。</p><p>只有一队在圈内时，该队立即累计占领时间。多人同时驻守不会加速。圈内无人或双方都在时，两队都停表，已累积的时间保留。</p><p>先累计 <b>45 秒</b>的队伍获胜。到 <b>3 分钟</b>时占领更久的一队获胜，时长完全相同则双方均未获胜。</p><p>阵亡后 3 秒复活，脱离伤害后会自动恢复生命。左侧蓝队，右侧红队。每次出生获得手榴弹和烟雾弹各一枚，复活时补满。连续淘汰 3、5、10 人触发徽章，阵亡后连击清零。</p>',[['知道了',closeDialog]])
 }
 function pauseBox(){
- modal('pause',net?'对局进行中':'战斗暂停','<p>剩余 '+fmt(Math.ceil(match.left))+'　·　'+match.me.name+'</p><p>'+(net?'联机时打开此菜单不会暂停对局。':mobile?'双侧均可开火，点按右下角蹲姿键切换姿态。':'按住 Ctrl 下蹲，S 后退，Tab 查看战绩。')+'</p>',[['继续战斗',resume],['设置',settings],['退出对局',quitGame]])
+ modal('pause',net?'对局进行中':'战斗暂停','<p>剩余 '+fmt(Math.ceil(match.left))+'　·　'+match.me.name+'</p><p>'+(net?'联机时打开此菜单不会暂停对局。':mobile?'双侧均可开火，点按蹲姿键切换姿态。':'按住 '+key('ControlLeft')+' 下蹲，'+key('KeyS')+' 后退，'+key('Tab')+' 查看战绩。')+'</p>',[['继续战斗',resume],['设置',settings],['退出对局',quitGame]])
  if(view.turn){
  let b=document.createElement('button');b.id='flipPause';b.textContent='切换横屏方向';b.onclick=flip
  $('body').appendChild(b)
@@ -181,6 +184,7 @@ function rejoin(k){
  net.send({k})
 }
 function finish(){
+ editor.close()
  mode='end';stop();hud.hidden=true
  let [a,b]=match.score
  modal('end',a>b+1e-7?'胜利':'失败','',net?[['再来一局',()=>rejoin('again')],['返回房间',()=>rejoin('return')],['退出房间',back]]:[['再来一局',start],['返回大厅',back]])
@@ -201,6 +205,7 @@ function guardBack(){
 }
 addEventListener('popstate',()=>{
  if(history.state?.gameGuard||!guarded&&(mobile||mode!=='play'))return
+ if(editor.open()){editor.close();return}
  if(closePicker())return
  if(locker.visible()){locker.close();return}
  if(mode==='play')pause()
@@ -240,7 +245,7 @@ let pendingLock=false,dragMode=false,lockTimer
 function lockDenied(){
  if(!pendingLock)return
  clearTimeout(lockTimer);pendingLock=false;dragMode=true
- if(mode==='play'&&!isLocked)notice('拖动转向 · 左键或 F 开火 · 按 L 重试锁定',2450)
+ if(mode==='play'&&!isLocked)notice('拖动转向 · '+key('Mouse0')+' 或 '+key('KeyF')+' 开火 · 按 '+key('KeyL')+' 重试锁定',2450)
 }
 document.addEventListener('pointerlockerror',lockDenied)
 function lock(retry=false){
@@ -284,7 +289,7 @@ function start(){activate();beginField(null)}
 function enterGame(){
  clearTimeout(noteID);$('note').hidden=true
  audio.playing(true,true);mode='play';guardBack();touch.hidden=!mobile;cancelAnimationFrame(raf)
- if(net&&!mobile&&!isLocked)notice('单击右键开镜 · 左键开火',2200)
+ if(net&&!mobile&&!isLocked)notice('单击'+key('Mouse2')+'开镜 · '+key('Mouse0')+'开火',2200)
  stamp=performance.now();raf=requestAnimationFrame(tick)
 }
 wireLobby({cfg,locker,save,modal,notice,connect:n=>net=n,back,prepare:beginField,live:enterGame,activate})
@@ -293,10 +298,10 @@ function tick(now){
  let dt=clamp((now-stamp)*.001,.001,.12);stamp=now
  c.x=Number(keys.has('KeyD'))-Number(keys.has('KeyA'))+jx
  c.z=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'))+jz
- c.fast=keys.has('ShiftLeft')||keys.has('ShiftRight')||jz>.9
+ c.fast=keys.has('ShiftLeft')||jz>.9
  c.prone=prone
  c.fire=mouseFire||keys.has("KeyF")||fireIDs.size>0
- c.low=lowToggle||keys.has('ControlLeft')||keys.has('ControlRight')||keys.has('KeyC')
+ c.low=lowToggle||keys.has('ControlLeft')||keys.has('KeyC')
  if(keys.has('ArrowLeft'))match.me.yaw-=dt*2
  if(keys.has('ArrowRight'))match.me.yaw+=dt*2
  if(net)net.update(dt,c)
@@ -342,6 +347,7 @@ for(const type of ['pointerdown','pointerup','mousedown','mouseup']){
  addEventListener(type,e=>{if(e.button===3||e.button===4)blockGesture(e)},true)
 }
 addEventListener('keydown',e=>{
+ if(editor.keydown(e))return
  if(!$('picker').hidden){if(e.code==='Escape'){e.preventDefault();closePicker()}return}
  if(locker.visible()){if(e.code==='Escape'){e.preventDefault();locker.close()}return}
  if(mode!=='play'){
@@ -353,24 +359,34 @@ addEventListener('keydown',e=>{
   e.preventDefault();return
  }
  if(e.altKey||e.metaKey)return
- if(['Space','Tab','KeyQ','KeyF','KeyL','KeyR','ControlLeft','ControlRight','KeyW','KeyA','KeyD','KeyS','KeyC','KeyG','KeyH','KeyP','KeyZ'].includes(e.code))e.preventDefault()
- keys.add(e.code)
- if(e.repeat)return
- switch(e.code){
+ const action=e.code==='Escape'?'Escape':mapped(e.code)
+ if(!action)return
+ e.preventDefault()
+ if(!e.repeat)press(action)
+})
+function press(action){
+ keys.add(action)
+ switch(action){
  case 'Escape':case 'KeyP':pause();break
  case 'Tab':tab=true;break
- case 'KeyQ':toggleAim();break
+ case 'Mouse2':case 'KeyQ':toggleAim();break
+ case 'Mouse0':if(!match.me.dead)mouseFire=c.tap=true;break
  case 'KeyF':if(!match.me.dead)c.tap=true;break
  case 'KeyL':lock(true);break
- case 'ControlRight':case 'KeyC':case 'ControlLeft':stance();c.duckTap=true;break
+ case 'KeyC':case 'ControlLeft':stance();c.duckTap=true;break
  case 'KeyZ':toggleFlat();break
  case 'KeyG':useKit('frag');break
  case 'KeyH':useKit('smoke');break
  case 'KeyR':c.load=true;break
  case 'Space':stance();c.jump=true;break
  }
-})
-addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='Tab')tab=false})
+ }
+function releaseKey(action){
+ keys.delete(action)
+ if(action==='Tab')tab=false
+ if(action==='Mouse0')mouseFire=false
+}
+addEventListener('keyup',e=>releaseKey(mapped(e.code)))
 function toggleAim(){
  if(!match?.me||match.me.dead)return
  c.aim=!c.aim
@@ -379,21 +395,23 @@ function toggleAim(){
 world.addEventListener('mousedown',e=>{
  if(mode!=='play'||e.sourceCapabilities?.firesTouchEvents)return
  e.preventDefault()
- if(e.button!==0&&e.button!==2)return
- // Process the click before requesting lock, including the first online click.
+ const action=mapped('Mouse'+e.button)
+ if(!action)return
  down=true
- if(e.button===0&&!match.me.dead)mouseFire=c.tap=true
- if(e.button===2)toggleAim()
- if(!isLocked&&!dragMode){$('note').hidden=true;lock()}
+ press(action)
+ if(mode==='play'&&!isLocked&&!dragMode){$('note').hidden=true;lock()}
 })
 addEventListener('mouseup',e=>{
  if(e.sourceCapabilities?.firesTouchEvents)return
- if(e.button===0)mouseFire=false
- down=!!(e.buttons&3)
+ releaseKey(mapped('Mouse'+e.button))
+ down=!!(e.buttons&7)
 },true)
 document.addEventListener('mousemove',e=>{
  if(e.sourceCapabilities?.firesTouchEvents)return
- if(!isLocked&&down&&!(e.buttons&3))down=mouseFire=false
+ if(down&&!(e.buttons&7)){
+  for(const n of [0,1,2])releaseKey(mapped('Mouse'+n))
+  down=false
+ }
  if(isLocked||down)look(e.movementX,e.movementY)
 })
 function pad(e){
