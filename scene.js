@@ -97,7 +97,7 @@ export class Field {
  add(mesh,loc,t,vel){
  mesh.position.copy(loc);this.scene.add(mesh);this.fx.push({mesh,t,vel})
  }
- shot({a,end,src,dir,victim}){
+ shot({a,end,src,dir,victim,pelletEnds}){
  if(!a||!end||!src||this.fx.length>144)return
  const vector=v=>Array.isArray(v)?V(...v):V(v.x,v.y,v.z)
  this.replay.shot(a.id,this.match.time)
@@ -114,6 +114,19 @@ export class Field {
  }
  let d=s.distanceTo(end)
  if(a.weapon===5)return
+ if(pelletEnds){
+  for(let i=0;i<pelletEnds.length;i+=this.quality===0?4:2){
+   const dst=pelletEnds[i],dist=s.distanceTo(dst)
+   if(dist<.8)continue
+   const l=this.effect('trail')
+   l.scale.z=min(1.26,.31*dist)
+   this.add(l,s.clone().lerp(dst,R(.32,.74)),.063);l.lookAt(dst)
+   if(i&&dist<12.8&&i%4===0){
+    const f=this.effect('spray');f.scale.setScalar(.3);this.add(f,dst,.088)
+   }
+  }
+  return
+ }
  if(d>1.25){
  let l=min(d*.46,R(.53,2.4)),t=this.effect('trail')
  this.add(t,s.clone().lerp(end,player?.54:R(.26,.72)),.046);t.scale.z=l;t.lookAt(end)

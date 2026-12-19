@@ -14,6 +14,30 @@ export function district({scene,arena,m,B,F,block,solid,tube,bar,shade,cargo,box
  const signs=[-1,1],snow=id===1,market=id===2,city=id===3,garden=id===4
  if(!id){
   for(const s of signs){
+   // Spreader crane across the courtyard. Low side containers are open-ended.
+   const steel=0x304558,ochre=0xf19422
+   for(const j of signs){
+    const x=s*17,z=j*2.25
+    block(m.metal,steel,x,1.1,z,1.7,2.2,1.7)
+    block(flat,ochre,x,7.5,z,.83,11,.83)
+    B(flat,steel,x,12.8,z,1.2,.82,1.2)
+    B(glow,0xff8028,x,13.41,z,.45,.45,.45)
+    for(let i=0;i<4;i++)B(flat,0xffdd6a,x,.4+i*.43,z,1.75,.2,1.75)
+    for(let i=0;i<2;i++)bar(ochre,x,8.8+i*2.38,z,x,11.18+i*2.38,-z,.34)
+   }
+   for(const k of signs){
+    const x=s*8.7+k*1.92,z=s*33.5
+    block(m.metal,s>0?0x177f8c:0xc94a23,x,1.58,z,.24,3.16,7)
+    B(flat,steel,x,1.55,z,.29,.17,7.1)
+    for(const j of signs)B(flat,ochre,x,1.55,z+3.45*j,.34,3.1,.2)
+   }
+   block(m.metal,steel,s*8.7,3.21,s*33.5,4.1,.23,7)
+   shade(8.7*s,33.5*s,6,9)
+   box(s*10.95,s*35);box(s*11,s*33.45)
+   const z=2.25*s
+   for(let i=0;i<2;i++)block(flat,ochre,0,11+i*2.16,z,41,.42,.49)
+   for(let i=-10;i<10;i++)bar(ochre,i*2,11+(i&1)*2.16,z,i*2+2,13.16-(i&1)*2.16,z,.24)
+   for(const j of signs)bar(steel,2.73*s,8.5,j*1.22,2.73*s,11,j*1.22,.085)
    cargo(s*37,0,true,0x38757a);cargo(s*37,0,true,0xaf482d,2.85)
    for(const j of signs){
     cargo(41*s,18*j,true,0x31677a);cargo(34*s,30*j,false,0xb75229)
@@ -25,6 +49,8 @@ export function district({scene,arena,m,B,F,block,solid,tube,bar,shade,cargo,box
     B(glow,0xffb84f,41*s,5,30*j,.18,.18,12)
    }
   }
+  cargo(0,0,false,0xb54629,5.75)
+  block(flat,0xfcb435,0,8.71,0,6.55,.28,3.07)
   return
  }
  const trim=city?glow:flat
@@ -175,6 +201,40 @@ export function district({scene,arena,m,B,F,block,solid,tube,bar,shade,cargo,box
   deck(s*32.5,-s*15,10,4,7,1.6,0x83d2f2)
   deck(s*32.5,-s*15,10,4,7.3,.3,0xffffff)
   for(let i=0;i<8;i++)B(flat,0xbceeff,s*(30+i*.7),5.1,-15*s,.43,1+i%3*.43,.43,PI,0,0,cyl(6,0))
+  // A covered ice shelf with transverse exits and a stepped crest.
+  const icicle=(x,z,y,h,w)=>{
+   const lean=.08*sin(x+z)
+   B(flat,0x1778af,x,y+h*.33,z,w,h*.72,w,0,.45,lean,cyl(5,.74))
+   B(flat,0x78e6ff,x-lean*h*.26,y+h*.835,z,w*.74,h*.33,w*.74,0,.45,lean,cyl(5,.03))
+   for(let k of signs){
+    const u=x+k*w*.38
+    B(flat,k>0?0x37b7ea:0xbaf9ff,u,y+h*.27,z+.22*w,.54*w,h*.61,.51*w,0,.17,-k*.31,cyl(5,.65))
+    B(flat,0xa1f5ff,u+k*h*.136,y+h*.639,z+.22*w,.35*w,h*.21,.335*w,0,.17,-k*.31,cyl(5,.01))
+   }
+   solid(x,z,w*.78,w*.78,h*.84,y)
+  }
+  for(let j=0;j<3;j++){
+   const z=(j*6-5)*s
+   cliff(s*(25+j%2),z,3,3.7,4.65)
+   cliff(s*(17+j%2),z,3,3.7,4.65)
+   if(j!==2){
+    deck(s*21.5,z,11.7,6.04,5.2,1.12,0x468db7)
+    deck(s*21.5,z,11.9,6.05,5.42,.22,0xf1ffff)
+    for(let i=0;i<7;i++)B(flat,0x9ce8ff,s*(18.5+i),3.97,z-2.93*s,.42,.65+i%3*.38,.42,PI,0,0,cyl(5,0))
+    icicle(s*24,z,5.42,7-j*3,2.75)
+    icicle(s*22,z+s,5.42,4-j,1.72)
+   }
+  }
+  for(let i=0;i<3;i++){
+   const u=s*(8+i*2),v=s*(-9+i*.72)
+   icicle(u,v,0,4+i*1.4,2.46)
+  }
+  for(let i=0;i<9;i++){
+   const v=(32-i*.78)*s,u=-s*5
+   deck(u,v,3.46,.79,(i+1)*.2,(i+1)*.2,0xb2e9ff)
+   arena.walls.at(-1).step=true
+  }
+  deck(-s*5,s*21.99,3.5,6,1.8,1.8,0xcaefff)
   // Mark the edge of the frozen lake with fracture lines.
   for(let i=0;i<7;i++){
    const a=i*.45,r=10+i%3
@@ -228,12 +288,53 @@ export function district({scene,arena,m,B,F,block,solid,tube,bar,shade,cargo,box
    dome(x,13*s,2.9,8.38)
    tree(k*20.5*s,9*s,9)
    stall(k*8*s,5.8*s,k>0?0xef5337:accent)
-   stall(k*24*s,23*s,0xbb2648)
+   if(k>0)stall(k*24*s,23*s,0xbb2648)
    stall(k*34*s,4*s,accent)
    deck(k*35*s,18*s,9,15,6,6,0xe39158)
    dome(k*35*s,18*s,4,6)
    for(let j=0;j<3;j++)deck(k*(29+j*5)*s,37*s,4.85,6,4+j*1.6,4+j*1.6,wall)
   }
+  // A cut-through between staggered fabric shops and stepped tiled balconies.
+  for(let j=0;j<3;j++){
+   const x=(j%2?21:29)*s,z=(5+6*j)*s,h=j%2?3.8:5.2
+   deck(x,z,4,4,h,h,j%2?0xc2623a:0xf2af68)
+   B(flat,0xffda93,x,h,z,4.23,.32,4.23)
+   for(let k=-1;k<=1;k++){
+    B(flat,0x772e2c,x,2.3,z+1.2*k,4.04,1.22,.67)
+    B(flat,0xffd27d,x,1.62,z+1.2*k,4.15,.14,.93)
+    for(let side of signs)B(flat,0x522922,x+.8*k,2.83,z+side*2.035,.47,.89,.086)
+   }
+   for(const side of signs){
+    const front=z+side*2.09
+    B(flat,0x803f2e,x,1.12,front,1.34,2.22,.17)
+    B(flat,0x0a8584,x,1.09,front+side*.1,1.09,2.12,.08)
+    for(let n=-3;n<=3;n++)B(flat,0xffce75,x+.52*n,3.61,front,.54,.17,.79,.24*side)
+    for(let k of signs)B(flat,0xffc67e,x+1.76*k,h*.5,front,.23,h,.13)
+   }
+   for(const k of signs)bar(0x79341f,x+k*1.83,h,z-1.9,x+k*1.83,h+1.1,z-1.9,.12)
+  }
+  for(let i=0;i<2;i++){
+   const z=(6+i*9)*s
+   for(let j=-6;j<=6;j++){
+    const x=(25+j*.78)*s,dy=.032*j*j
+    const col=(j+i)%3?(i?0xf0414d:0x009e9f):0xffce6d
+    B(flat,col,x,4.56+dy,z,.85,.11,6.52,.085,0,s*j*.082)
+    for(let k of signs)B(flat,col,x,4.36+dy-k*.274,z+k*3.26,.823,.44,.1,0,0,s*j*.082)
+   }
+   bar(0x953a2a,s*20,5.7,z,s*30,5.7,z,.078)
+   for(let j=-2;j<3;j++){
+    const x=(25+1.4*j)*s,y=3.25+j*j*.15
+    tube(0x792924,x,y+.57,z,.055,1.23)
+    B(glow,0xffb642,x,y,z,.56,.8,.56,0,.28,0,cyl(6,.62))
+   }
+  }
+  for(let j=0;j<8;j++){
+   const x=-(18+j*.69)*s
+   deck(x,24*s,.7,3,(j+1)*.19,(j+1)*.19,0xf1a158)
+   arena.walls.at(-1).step=true
+  }
+  deck(-s*25,24*s,3.86,5,1.52,1.52,0xbc6039)
+  B(flat,0x0c999e,-s*25,1.52,24*s,3.86,.04,5)
   stall(s*4,26*s,0xc83632)
   gate(-s*15,30*s,8)
   gate(27*s,0,7)
@@ -303,6 +404,31 @@ export function district({scene,arena,m,B,F,block,solid,tube,bar,shade,cargo,box
    B(glow,0xc13792,x+k*6+.23,.016,0,.049,.015,84)
   }
   for(let i=0;i<6;i++)B(flat,0x97a9dc,(i-2.5)*1.38,.017,28*s,.79,.02,4)
+  // Two new station galleries feed into the elevated loop via gaps in its guardrails.
+  const u=s*23
+  deck(u,0,5.4,28,y,.52,0x494075)
+  for(const k of signs){
+   const v=k*9
+   deck(s*17.9,v,5.36,2.58,y,.49,edge)
+   for(const j of signs)B(glow,0xfe3e9c,s*17.9,y-.09,v+j*1.29,5.35,.14,.08)
+   for(let i=1;i<5;i++){
+    const z=k*i*3
+    B(glow,accent,u,y+.017,z,1.2,.03,.12)
+    deck(25.5*s,z,.36,2.79,y+.89,.89,edge)
+    B(glow,0xff4acc,25.5*s,y+.89,z,.38,.09,2.8)
+   }
+   deck(u,k*10,1.9,1.56,y-.5,1.8,edge)
+   for(const j of signs)bar(0x564f90,u+j*1.6,4,k*2,u+j*1.6,5.8,k*5,.28)
+   B(glow,accent,u,y-.37,k*7,5.46,.12,13.97)
+  }
+  // Suspended faceted power cell, with asymmetric luminous fins.
+  B(flat,0x261747,0,11+s*1.42,0,4.75,2.8,4.75,s<0?PI:0,.4,0,cyl(6,.08))
+  B(glow,accent,0,11,0,4.83,.26,4.83,0,.4,0,cyl(6))
+  for(let j=0;j<3;j++){
+   const a=j*PI/3+.4,dx=sin(a)*s,dz=cos(a)*s
+   bar(0x4d4689,dx*4,8,dz*4,dx*2,14,dz*2,.53)
+   for(const k of signs)B(glow,k>0?0xff45b8:accent,dx*3+k*.2,11,dz*3,.18,6.45,.18,-s*.32,a)
+  }
   // Holographic rings above the plaza, leaving its floor open.
   for(let i=0;i<16;i++){
    const a=i*PI/8
@@ -378,6 +504,38 @@ export function district({scene,arena,m,B,F,block,solid,tube,bar,shade,cargo,box
    }
   }
   tree(s*3.6,s*6.5,6.7);tree(-s*11,14*s,8)
+  // Koi shallows and a raised dogleg path cut through the bamboo.
+  B(flat,0x388b8a,23*s,.019,0,13,.021,27)
+  for(let j=-4;j<=4;j++){
+   const x=(23+sin(j*.66)*1.9)*s,z=j*1.55
+   const h=(5-Math.abs(j))*.19
+   deck(x,z,4.85,1.57,h,h,0xbf744b,m.boards)
+   arena.walls.at(-1).step=true
+   for(const k of signs){
+    const u=x+k*2.26
+    deck(u,z,.21,.22,h+.71,.71,0x97352c)
+    tube(0xffce78,u,h+.75,z,.27,.17)
+    B(flat,0xffcc80,u,h+.57,z,.29,.08,.29)
+   }
+  }
+  for(let i=0;i<4;i++){
+   const u=s*(26.6+i%2*1.4),v=(i*5-8)*s,h=1.4+i%3
+   deck(u,v,2.42,2.94,h,h,0x657274,m.wall)
+   B(flat,0x859852,u,h,v,2.49,.18,3.05)
+   for(let j=-2;j<=2;j++){
+    const a=u+j*.37,b=v+sin(j*4),H=4.8+cos(i+j)*1.33
+    tube(0x508345,a,h+H/2,b,.13,H)
+    for(let n=1;n<4;n++){
+     tube(0xb2c568,a,h+n,b,.17,.091)
+     B(flat,0x78a851,a+.37,h+n+.28,b,1.58,.17,.53,0,n*2,.48,orb(6))
+    }
+   }
+  }
+  for(let i=0;i<30;i++){
+   const u=s*(22+sin(i*1.6)*5),v=s*cos(i*4.5)*12
+   B(flat,0x84af75,u,.045,v,.71,.016,.62,0,i,0,cyl(8))
+   if(i%3===0)B(flat,0xffa1b9,u,.117,v,.32,.23,.31,0,0,0,orb(6))
+  }
   gate(-s*23,10*s,6.4)
   deck(-s*17,18*s,5,1,1.14,1.14,0x887d6f)
   for(let i=0;i<5;i++){

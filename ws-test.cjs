@@ -82,8 +82,8 @@ async function test(){
   assert.equal((await a.take('lobby')).slots[4].gun,1)
   const live=[a]
   let lobby
-  for(const gun of [0,2,3,4,5,0,4]){
-    const c=await join(code,gun,0)
+  for(const gun of [0,2,3,4,5,6,4]){
+    const c=await join(code,gun,0,undefined,gun%6)
     live.push(c)
     lobby=await c.take('lobby')
   }
@@ -103,7 +103,7 @@ async function test(){
   assert.equal((await a.take('lobby')).elite,false)
   console.log('PASS only the host can toggle elite bots, toggle clears readiness')
   const loadouts=lobby.slots.map(s=>s.gun)
-  assert.deepEqual(loadouts,[0,2,4,0,1,3,5,4])
+  assert.deepEqual(loadouts,[0,2,4,6,1,3,5,4])
   const skins=lobby.slots.map(s=>s.skin)
   assert.deepEqual(skins,[0,2,4,0,4,3,5,4])
   live[1].send({k:'side'})
@@ -135,7 +135,7 @@ async function test(){
   live[7].send({k:'loaded'})
   await Promise.all(live.map(c=>c.take('live')))
   await deadline(()=>live.every(c=>last(c)),'initial sync')
-  assert.deepEqual(last(a)[5].map(q=>q[8]),[30,14,72,30,5,36,1,72])
+  assert.deepEqual(last(a)[5].map(q=>q[8]),[30,14,72,6,5,36,1,72])
   for(const c of live){c.send({k:'gun',gun:4});c.send({k:'skin',skin:1})}
   const pings=[]
   for(const c of live){
@@ -177,7 +177,7 @@ async function test(){
   assert(contested.length>=10)
   assert.deepEqual(contested[1].slice(1,3),contested.at(-2).slice(1,3))
   assert(last(a)[1]>0&&last(a)[2]>0)
-  assert.deepEqual(last(a)[5].map(q=>q[8]),[30,14,72,30,5,36,1,71])
+  assert.deepEqual(last(a)[5].map(q=>q[8]),[30,14,72,6,5,36,1,71])
   console.log('PASS eight identical snapshots, locked loadouts, crouch, shot, both team timers, contested pause', last(a).slice(0,5))
   const metrics=subset.map(measure)
   console.log('Snapshot metrics:',metrics.map(m=>m.fps.toFixed(2)).join(', '),'Hz; max p95 interval',

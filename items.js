@@ -10,7 +10,7 @@ export function release(g,a,kind,vector=null,local=false){
   g.event('toss',{a,kind})
  }
  if(local)return
- const speed=comet?29:14
+ const speed=comet?46:14
  const v=vector||{x:sin(a.yaw)*cos(a.pitch),y:sin(a.pitch)+.38,z:-cos(a.yaw)*cos(a.pitch)}
  g.items.push({id:++g.nextItem,kind,owner:a.id,x:a.x,y:a.y+a.eye,z:a.z,vx:v.x*speed,vy:v.y*speed,vz:v.z*speed,life:comet?2.6:1.3})
 }

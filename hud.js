@@ -259,7 +259,14 @@ export class HUD{
  }else{
  const w=guns[p.weapon],low=w.cap===1?!p.mag:p.mag<=max(1,Math.ceil(w.cap*.19))
  // aiming and hit confirmation
- if(g.aim<.88&&!p.reload){
+ if(w.scatter&&!p.reload){
+  c.save();c.translate(X,Y)
+  const radius=29+11*(g.kick||0)-5*g.aim
+  c.beginPath();c.ellipse(0,0,radius,radius*.72,0,0,PI*2)
+  c.setLineDash([6,4]);c.strokeStyle='#19202dbd';c.lineWidth=3.2;c.stroke()
+  c.strokeStyle='#fff9da';c.lineWidth=1.6;c.stroke()
+  c.fillStyle='#fff';c.beginPath();c.arc(0,0,2,0,PI*2);c.fill();c.restore()
+ }else if(g.aim<.88&&!p.reload){
  c.save();c.translate(X,Y);let r=6+((p.move||0)*3+(g.kick||0)*9+min(9,w.spread*170))*(1-g.aim)
  for(let j=0;j<4;j++){
  c.rotate(PI/2);line(r,0,r+8,0,'#111a20cd',4.2);line(r,0,r+8,0,white,2)

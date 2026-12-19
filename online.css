@@ -219,3 +219,16 @@
  #keyGrid{grid-template-columns:repeat(3,1fr)}
  #keyTop button,#adjust button{font-size:11px;padding:.3em .48em}
 }
+
+#hero .weapons,#pickGrid.weapons{grid-template-columns:repeat(4,minmax(0,1fr))}
+#hero .weapons button,#pickGrid.weapons button{padding:0 6%}
+.weapons button:not(:last-child) span{justify-content:center}
+.weapons button:not(:last-child) em{display:none}
+#hero .weapons button:last-child,#pickGrid.weapons button:last-child{grid-column:span 2;flex-direction:row;gap:6%;padding:0 5%}
+.weapons button:last-child .profile{width:52%;height:55%}
+.weapons button:last-child span{width:auto;flex-direction:column;gap:.14em}
+.weapons button:last-child em{font-size:.78em}
+@media(max-height:460px),(max-width:760px){
+ #hero .weapons button span,#pickGrid.weapons button span{font-size:clamp(11px,1.86vw,14px);letter-spacing:0}
+ #hero .weapons button:last-child em{display:block;font-size:10px}
+}

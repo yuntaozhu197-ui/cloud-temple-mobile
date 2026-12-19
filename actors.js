@@ -6,7 +6,7 @@ export {guns} from './weapons.js'
 const black=0x131b2d, slate=0x34435b, edge=0x9aaac1, white=0xe4edf7, gold=0xffb52d
 const soft=new RoundedBoxGeometry(1,1,1,1,.12), pillow=new RoundedBoxGeometry(1,1,1,2,.3)
 const donut=(radius,thickness,facets=40)=>new T.TorusGeometry(radius,thickness,8,facets)
-const glassTint=[0xffbe49,0x66eaff,0x88ffd9,0x42e4f9,0xffb12c,0x85ffda]
+const glassTint=[0xffbe49,0x66eaff,0x88ffd9,0x42e4f9,0xffb12c,0x85ffda,0xffb74f]
 const skins=[
  // Shell and edge colours, profile, silhouette length, aperture width, viewmodel zoom
  [0xea713d,0xffc141,.138,1,.057,56],
@@ -14,7 +14,8 @@ const skins=[
  [0x469a86,0xd0eaba,.127,1.13,.063,37],
  [0x14b8cf,0xf4ffff,.12,.741,.048,59],
  [0xf4a32a,0xffdb80,.189,1.05,.067,58],
- [0x7366e5,0x7dffdc,.178,.953,.068,58]
+ [0x7366e5,0x7dffdc,.178,.953,.068,58],
+ [0xd2294b,0xffb643,.185,.87,.066,57]
 ]
 
 export function viewWeapon(idx,m){
@@ -50,7 +51,23 @@ export function viewWeapon(idx,m){
   for(let j=0;j<3;j++)box(j===1?trim:edge,side*(half+.006),-.116,-.266-j*.032,.007,.031,.016,.25)
   tube(edge,side*half*.75,-.093,-.135,.014,.014,8)
  }
- if(idx===5){
+ if(idx===6){
+  // Twin crimson shrouds and an illuminated amber ridge.
+  for(const side of [-1,1]){
+   const x=side*.049
+   tube(black,x,-.124,-.686,.108,.411,16)
+   tube(paint,x,-.124,-.656,.112,.29,16)
+   for(const z of [-.83,-.8,-.559])tube(trim,x,-.124,z,.117,.018)
+   box(slate,side*.083,-.15,-.62,.072,.09,.176,0,0,0,pillow)
+   for(let j=0;j<5;j++)box(j===2?trim:black,side*.119,-.15,-.558-.03*j,.009,.064,.015,-.3)
+   for(let j=0;j<3;j++){
+    box(trim,side*.102,-.137,-.343+.038*j,.032,.087,.032,.2,0,0,cyl(10))
+    box(0x971f33,side*.102,-.118,-.34+.038*j,.033,.054,.033,.2,0,0,cyl(10))
+   }
+  }
+  box(slate,0,-.083,-.64,.06,.049,.36)
+  glow(trim,0,-.056,-.79,.02,.02,.05)
+ }else if(idx===5){
   // Comet arcade skin, with orbit bands and a luminous star panel.
   tube(black,0,-.188,-.546,.292,.69,24)
   tube(paint,0,-.188,-.577,.307,.541,24)

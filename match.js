@@ -157,23 +157,11 @@ export class Match{
   const stamp=clamp(seen,this.time-.32,this.time)
   frame=this.past.reduce((prev,v)=>abs(v.time-stamp)<abs(prev.time-stamp)?v:prev)
  }
+ if(w.scatter)return scatterShot(this,a,src,main,frame,visualOnly)
  const s=w.spread*(1-.96*a.aim)*(1+a.move*.55+(a.vy!==0?1.5:0))
  const angle=rd()*6.28,dr=rd()*s
  let dir=main.clone();dir.x+=cos(angle)*dr*main.z;dir.z-=cos(angle)*dr*main.x;dir.y+=sin(angle)*dr;dir.normalize()
- let length=trace(x,y,z,dir.x,dir.y,dir.z,115,this.arena.walls),victim,head=false
- for(let t of this.actors){
- if(a.team===t.team||t.dead)continue
- const pose=frame?.rows[t.id]||t
- if(pose.dead||t.deaths!==pose.deaths)continue
- let dx=pose.x-x,dz=pose.z-z,sc=dir.x**2+dir.z**2,d=(dx*dir.x+dz*dir.z)/sc
- let dd=(dx-dir.x*d)**2+(dz-dir.z*d)**2
- if(dd>.43**2)continue
- let enter=max(.01,d-sqrt((.43**2-dd)/sc)),exit=d+sqrt((.43**2-dd)/sc)
- if(exit<=0||enter>=length)continue
- let h=y+dir.y*clamp(d,enter,exit)-pose.y
- if(h<0||h>pose.eye+.38||h>pose.eye+.015&&dd>.26**2)continue
- length=enter;victim=t;head=h>=pose.eye-.008
- }
+ const {victim,head,length}=hitRay(this,a,src,dir,frame,115)
  this.event('shot',{a,end:dir.clone().multiplyScalar(length).add(src),dir,src,victim})
  if(visualOnly)return
  if(victim&&victim.pass<=0){
@@ -270,3 +258,44 @@ export class Match{
  }
 }
 
+
+function hitRay(g,a,src,dir,frame,limit){
+ const {x,y,z}=src
+ let length=trace(x,y,z,dir.x,dir.y,dir.z,limit,g.arena.walls),victim,head=false
+ for(let t of g.actors){
+ if(a.team===t.team||t.dead)continue
+ const pose=frame?.rows[t.id]||t
+ if(pose.dead||t.deaths!==pose.deaths)continue
+ let dx=pose.x-x,dz=pose.z-z,sc=dir.x**2+dir.z**2,d=(dx*dir.x+dz*dir.z)/sc
+ let dd=(dx-dir.x*d)**2+(dz-dir.z*d)**2
+ if(dd>.43**2)continue
+ let enter=max(.01,d-sqrt((.43**2-dd)/sc)),exit=d+sqrt((.43**2-dd)/sc)
+ if(exit<=0||enter>=length)continue
+ let h=y+dir.y*clamp(d,enter,exit)-pose.y
+ if(h<0||h>pose.eye+.38||h>pose.eye+.015&&dd>.26**2)continue
+ length=enter;victim=t;head=h>=pose.eye-.008
+ }
+ return {victim,head,length}
+}
+
+// Stable concentric patterns make a well-aimed close shot predictable.
+const pattern=[[0,0]]
+for(const [count,radius] of [[4,.18],[6,.55],[8,1]])for(let i=0;i<count;i++){
+ const angle=(i+.5)*2*PI/count
+ pattern.push([cos(angle)*radius,sin(angle)*radius*.64])
+}
+function scatterShot(g,a,src,dir,frame,visualOnly){
+ const w=guns[a.weapon],spread=w.spread*(1-.17*a.aim)
+ const right=V(-dir.z,0,dir.x).normalize(),up=right.clone().cross(dir)
+ const hits=new Map(),pelletEnds=[]
+ for(const [u,v] of pattern){
+  const ray=dir.clone().addScaledVector(right,u*spread).addScaledVector(up,v*spread).normalize()
+  const {victim,length}=hitRay(g,a,src,ray,frame,14)
+  pelletEnds.push(ray.multiplyScalar(length).add(src))
+  if(!victim||victim.pass>0)continue
+  const power=clamp((14-length)/(14-w.range))**2
+  hits.set(victim,(hits.get(victim)||0)+w.dmg*power)
+ }
+ g.event('shot',{a,src,dir,end:pelletEnds[0],victim:hits.keys().next().value,pelletEnds})
+ if(!visualOnly)for(const [t,dmg] of hits)g.damage(a,t,Math.round(dmg),false)
+}

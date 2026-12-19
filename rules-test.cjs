@@ -113,8 +113,8 @@ for(const team of [0,1]){
   verifyStopped(game)
 }
 console.log('PASS: map, 4v4, single point, instant/contested/empty time, 45 s for both teams, 180 s cutoff')
-assert.equal(guns.length,6)
-assert.deepEqual(new Set(guns.map(gun=>gun.label)),new Set(['突击步枪','狙击枪','射手步枪','冲锋枪','轻机枪','火箭筒']))
+assert.equal(guns.length,7)
+assert.deepEqual(new Set(guns.map(gun=>gun.label)),new Set(['突击步枪','狙击枪','射手步枪','冲锋枪','轻机枪','火箭筒','霰弹枪']))
 for(const [index,weapon] of guns.entries()){
   const game=setup(index)
   assert.notEqual(typeof game.switchGun,'function')
@@ -367,8 +367,18 @@ console.log('PASS single-shot comet, area effects, friendly immunity, smoke visi
     assert(Math.hypot(p.x-x,p.z-z)>=length,'blocked '+[a.id,p.x,p.z,p.y])
     return p.y
    }
+   if(a.id===1){
+    assert.equal(walk(21,-10,0,Math.PI,15),0)
+    assert(Math.abs(walk(-5,33,0,0,11)-1.8)<.001)
+   }
+   if(a.id===2){
+    assert.equal(walk(25,20,0,0,17),0)
+    assert(Math.abs(walk(-16,24,0,-Math.PI/2,9)-1.52)<.001)
+   }
    if(a.id===2)assert.equal(walk(0,23,0,0,22),0)
    if(a.id===3){
+    assert(Math.abs(walk(13,9,6.2,Math.PI/2,10)-6.2)<.001)
+    assert(Math.abs(walk(23,9,6.2,0,18)-6.2)<.001)
     assert.equal(walk(13,14.5,6.2,-Math.PI/2,26),6.2)
     assert.equal(walk(-13,14.5,6.2,0,29),6.2)
     assert.equal(walk(0,30,0,0,28),0)
@@ -450,4 +460,27 @@ console.log('PASS single-shot comet, area effects, friendly immunity, smoke visi
   assert(a.dead)
  }
  console.log('PASS elite AI sniper 99 body/head, follow-up elimination, player unaffected, solo and online')
+}
+
+{
+ const g=setup(6),p=g.me,front=g.actors[4],side=g.actors[5]
+ for(const a of g.actors)a.dead=2
+ const shoot=(dist,opts={})=>{
+  Object.assign(p,{x:0,y:0,z:20,yaw:0,pitch:0,dead:0,pass:0,cool:0,mag:6})
+  Object.assign(front,{x:0,y:0,z:20-dist,dead:0,pass:0,hp:100,...opts})
+  Object.assign(side,{x:1,y:0,z:20-dist,dead:0,pass:0,hp:100})
+  let shots=0
+  g.event=(k,d)=>{if(k==='shot'){shots++;assert.equal(d.pelletEnds.length,19)}}
+  g.shoot(p);assert.equal(shots,1);assert.equal(p.mag,5)
+ }
+ shoot(5);assert(front.dead);assert(side.hp<100);assert.equal(p.kills,1)
+ shoot(6.5);assert(front.dead)
+ shoot(10);assert(front.hp>0&&front.hp<100)
+ shoot(16);assert.equal(front.hp,100)
+ shoot(5,{pass:1});assert.equal(front.hp,100)
+ g.arena={...g.arena,walls:[{l:-2,r:2,y:0,h:4,f:17,b:18}]}
+ shoot(5);assert.equal(front.hp,100);assert.equal(side.hp,100)
+ const m=setup(5);m.me.cool=0;m.shoot(m.me)
+ const q=m.items[0];assert(Math.abs(Math.hypot(q.vx,q.vy,q.vz)-46)<.001)
+ console.log('PASS scatter: lethal close, peripheral damage, dropoff, limit, immunity, cover, comet velocity')
 }

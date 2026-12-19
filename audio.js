@@ -81,10 +81,12 @@ export class Sound{
  else if(type==='puff'){
   const v=.7/(1+hypot(d.x-p.x,d.z-p.z)*.07)
   if(d.kind==='smoke')s(2600,.9,v,0,400,true)
+  else if(d.kind==='comet'){s(180,.84,v,0,27);s(2900,.85,v,0,84,true);s(620,.48,.32*v,.04,70);s(89,.61,.8*v,.11,31)}
   else{s(145,.6,v,0,29);s(3600,.74,1.4*v,0,70,true);s(84,.48,v,.09,35)}
  }
  else if(type==='shot'){
  let a=d.a,dx=a.x-p.x,dz=a.z-p.z,r=hypot(dx,dz),pan=r?(dx*Math.cos(p.yaw)+dz*Math.sin(p.yaw))/r:0,v=a===p?1:.29/(1+r*.068),q=a.weapon
+ if(q===6){s(169,.34,.72*v,0,39,false,pan);s(5600,.24,1.28*v,0,360,true,pan);s(920,.38,.57*v,.034,96,true,pan);s(3200,.14,.25*v,.38,670,true,pan);s(590,.08,.15*v,.48,130,false,pan);return}
  if(q===5){s(383,.42,.6*v,0,55,false,pan);s(880,.44,.5*v,0,5400,true,pan);return}
  s(q?162:121,.21,.48*v,0,42,false,pan)
  s(q?8700:6300,q?.145:.195,1.15*v,0,710,true,pan)
