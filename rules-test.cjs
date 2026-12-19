@@ -383,6 +383,18 @@ console.log('PASS single-shot comet, area effects, friendly immunity, smoke visi
     assert.equal(walk(-13,14.5,6.2,0,29),6.2)
     assert.equal(walk(0,30,0,0,28),0)
    }
+   if(a.id===4)for(const sign of [-1,1])for(const direction of [-1,1]){
+    const center=z=>sign*(23-Math.sin(Math.max(-4,Math.min(4,sign*z/1.55))*.66)*1.9)
+    const p=game.me
+    Object.assign(p,{x:center(9*direction),z:9*direction,y:0,vy:0})
+    let peak=0
+    for(let j=0;j<640&&p.z*direction>-8;j++){
+     p.yaw=Math.atan2(center(p.z-direction*.6)-p.x,direction)
+     game.human(p,{...idle,z:1},1/hz)
+     peak=Math.max(peak,p.y)
+    }
+    assert(p.z*direction<=-8&&peak>.94,'garden crossing '+[sign,direction,p.x,p.z])
+   }
    if(a.id===4){assert(walk(0,30,0,0,9)>1);assert.equal(walk(0,30,0,0,25),0)}
    game.start(0,1)
   }

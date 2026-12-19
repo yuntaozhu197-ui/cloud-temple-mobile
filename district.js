@@ -507,7 +507,7 @@ export function district({scene,arena,m,B,F,block,solid,tube,bar,shade,cargo,box
   // Koi shallows and a raised dogleg path cut through the bamboo.
   B(flat,0x388b8a,23*s,.019,0,13,.021,27)
   for(let j=-4;j<=4;j++){
-   const x=(23+sin(j*.66)*1.9)*s,z=j*1.55
+   const x=(23-sin(j*.66)*1.9)*s,z=j*1.55*s
    const h=(5-Math.abs(j))*.19
    deck(x,z,4.85,1.57,h,h,0xbf744b,m.boards)
    arena.walls.at(-1).step=true
