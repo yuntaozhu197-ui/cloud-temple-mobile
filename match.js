@@ -290,10 +290,12 @@ function scatterShot(g,a,src,dir,frame,visualOnly){
  const hits=new Map(),pelletEnds=[]
  for(const [u,v] of pattern){
   const ray=dir.clone().addScaledVector(right,u*spread).addScaledVector(up,v*spread).normalize()
-  const {victim,length}=hitRay(g,a,src,ray,frame,14)
+  const {victim,length}=hitRay(g,a,src,ray,frame,w.limit)
   pelletEnds.push(ray.multiplyScalar(length).add(src))
   if(!victim||victim.pass>0)continue
-  const power=clamp((14-length)/(14-w.range))**2
+  // Drop sharply outside full damage range while keeping distant grazing hits.
+  const remaining=clamp((w.limit-length)/(w.limit-w.range))
+  const power=remaining**2*max(.5,remaining)
   hits.set(victim,(hits.get(victim)||0)+w.dmg*power)
  }
  g.event('shot',{a,src,dir,end:pelletEnds[0],victim:hits.keys().next().value,pelletEnds})

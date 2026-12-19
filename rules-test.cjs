@@ -487,6 +487,15 @@ console.log('PASS single-shot comet, area effects, friendly immunity, smoke visi
  }
  shoot(5);assert(front.dead);assert(side.hp<100);assert.equal(p.kills,1)
  shoot(6.5);assert(front.dead)
+ shoot(8);assert(front.dead)
+ for(const x of [-.32,.32]){
+  shoot(8,{x});assert(front.dead,'slightly off-center at 8 m')
+ }
+ assert.equal(p.cool,.62)
+ g.progress(p,.60);g.shoot(p);assert.equal(p.mag,5)
+ g.progress(p,.03);g.shoot(p);assert.equal(p.mag,4)
+ g.load(p);assert.equal(p.reload,1.85)
+ g.progress(p,1.86);assert.equal(p.mag,6)
  shoot(10);assert(front.hp>0&&front.hp<100)
  shoot(16);assert.equal(front.hp,100)
  shoot(5,{pass:1});assert.equal(front.hp,100)
