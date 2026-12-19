@@ -425,3 +425,29 @@ console.log('PASS single-shot comet, area effects, friendly immunity, smoke visi
  g.setDifficulty(1);advance(g,10);assert.equal(g.level,1)
  console.log('PASS elite assignments, reinforcement, shared smoke cooldown and return to standard')
 }
+
+{
+ for(const online of [false,true]){
+  const g=setup(1,true,3)
+  g.online=online
+  const a=g.actors[7],p=g.me
+  for(const q of g.actors)q.dead=3
+  Object.assign(a,{x:0,z:18,dead:0,pass:0,aim:1})
+  Object.assign(p,{x:0,z:30,dead:0,pass:0,aim:1})
+  const hits=new Set()
+  g.event=(k,d)=>{if(k==='damage'&&d.a===a){hits.add(d.head);assert.equal(d.dmg,99)}}
+  for(let i=0;i<300&&hits.size<2;i++){
+   p.hp=100;a.cool=0;a.mag=5
+   g.shoot(a,p)
+   assert(!p.dead&&(p.hp===100||p.hp===1))
+  }
+  assert.deepEqual(hits,new Set([true,false]))
+  assert.equal(p.hp,1)
+  for(let i=0;i<50&&!p.dead;i++){a.cool=0;a.mag=5;g.shoot(a,p)}
+  assert(p.dead)
+  Object.assign(p,{dead:0,hp:100,cool:0,yaw:0,pitch:0})
+  g.shoot(p)
+  assert(a.dead)
+ }
+ console.log('PASS elite AI sniper 99 body/head, follow-up elimination, player unaffected, solo and online')
+}

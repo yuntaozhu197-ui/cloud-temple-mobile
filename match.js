@@ -179,7 +179,9 @@ export class Match{
  if(victim&&victim.pass<=0){
  let dmg=w.dmg*(length<=w.range?1:max(.63,1-(length-w.range)*.019))
  if(target)dmg*=this.level===3?.85:this.online?.55:a.team?[.38,.55,.77][this.level]:.57
- this.damage(a,victim,Math.round(dmg*(head?1.65:1)),head)
+ // Only AI shots have a target. Keep the hit marker but skip the head bonus.
+ const eliteSniper=target&&this.level===3&&a.weapon===1
+ this.damage(a,victim,eliteSniper?99:Math.round(dmg*(head?1.65:1)),head)
  }
  }
  damage(a,t,dmg,head,cause=0){
