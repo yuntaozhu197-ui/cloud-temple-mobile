@@ -16,20 +16,20 @@ export function wardrobe(cfg,save){
  const tileStyle=document.createElement('style')
  tileStyle.textContent='.faceTile{background-image:url("'+$('crewAtlas').src+'")}'
  document.head.appendChild(tileStyle)
- let selected=cfg.skin,team=0,renderer,scene,camera,actor,callback,previous,frame,clock=0,last,pace=0,rotation=.24,drag
+ let selected=cfg.skin,team=0,renderer,scene,camera,actor,callback,previous,frame,clock=0,last,pace=0,rotation=-.25,drag
  const dummy={x:0,z:0,y:0,yaw:0,pitch:0,eye:1.59,skid:0,vy:0,slot:0,deaths:0}
  function setup(){
   if(renderer)return
   renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'low-power'})
   renderer.setClearColor(0x000000,0)
   scene=new T.Scene();camera=new T.OrthographicCamera(-1,1,1,-1,.05,18)
-  camera.position.set(0,1.55,-6);camera.lookAt(0,1.055,0)
-  scene.add(new T.HemisphereLight(0xfffaff,0xb5c1e8,1.97))
+  camera.position.set(0,1.55,-6);camera.lookAt(0,1.092,0)
+  scene.add(new T.HemisphereLight(0xfffaff,0xe1cad2,1.76))
   function lamp(color,x,y,z,intensity){
    let light=new T.DirectionalLight(color,intensity)
    light.position.set(x,y,z);scene.add(light)
   }
-  lamp(0xffe3ca,4,6,-4,2.17);lamp(0x92cfff,-3,3,-2,1.04);lamp(0xffedbc,-2,3,4,3.1)
+  lamp(0xffe3ca,4,6,-4,2.06);lamp(0x92cfff,-3,3,-2,1.26);lamp(0xffedbc,-2,3,4,3.8)
  }
  function turn(){
   const w=canvas.clientWidth,h=canvas.clientHeight
@@ -38,7 +38,7 @@ export function wardrobe(cfg,save){
   if(canvas.width!==Math.floor(w*scale)||canvas.height!==Math.floor(h*scale)){
    renderer.setSize(Math.floor(w*scale),Math.floor(h*scale),false)
    const a=w/h
-   camera.top=Math.max(1.26,.88/a)
+   camera.top=Math.max(1.31,.935/a)
    camera.bottom=-camera.top;camera.right=camera.top*a;camera.left=-camera.right
    camera.updateProjectionMatrix()
   }
@@ -64,7 +64,7 @@ export function wardrobe(cfg,save){
    actor?.dispose()
    actor=avatar(selected,team,true)
    scene.add(actor.group)
-   rotation=.24
+   rotation=[-.26,-.21,-.32,.36,.26,-.22][selected]
   }catch(e){
    console.error(e)
    const stage=canvas.parentElement
@@ -88,7 +88,7 @@ export function wardrobe(cfg,save){
   previous=document.activeElement
   team=Number(faction);callback=fn
   modal.hidden=false;menu.inert=overlay.inert=true
-  rotation=.24;drag=null
+  rotation=[-.26,-.21,-.32,.36,.26,-.22][cfg.skin];drag=null
   speed(0);change(cfg.skin)
   if(actor)actor.age=0
   grid.children[selected].focus({preventScroll:true})
