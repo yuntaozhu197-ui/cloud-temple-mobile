@@ -505,3 +505,61 @@ console.log('PASS single-shot comet, area effects, friendly immunity, smoke visi
  const q=m.items[0];assert(Math.abs(Math.hypot(q.vx,q.vy,q.vz)-46)<.001)
  console.log('PASS scatter: lethal close, peripheral damage, dropoff, limit, immunity, cover, comet velocity')
 }
+for(let id=0;id<5;id++){
+ const a=api.exports.arenaFor(id)
+ const g=new Match(()=>{},a),g2=new Match(()=>{},a)
+ g.start(0,3);g2.start(0,3);g.bot=()=>{}
+ const p=g.me
+ for(const {x,lo,hi} of a.tunnels){
+  const mid=(hi+lo)/2,eq=(n,want)=>assert(Math.abs(n-want)<.001,[id,x,n,want])
+  eq(trace(x,-2,mid,0,-1,0,8,a.walls),2)
+  eq(trace(x,-2,mid,0,1,0,8,a.walls),1.7)
+  eq(trace(x,-2,mid,1,0,0,8,a.walls),1.65)
+  eq(trace(x,.5,lo+4,0,-1,0,8,a.walls),2.5)
+  eq(trace(x,-2,lo+8,0,0,-1,12,a.walls),4)
+  for(const s of [-1,1]){
+   Object.assign(p,{x,z:s===1?hi+.66:lo-.66,y:0,vy:0,yaw:s===1?0:Math.PI})
+   const goal=s===1?lo-.5:hi+.5
+   let deep=false
+   for(let k=0;k<560&&(p.z-goal)*s>0;k++){
+    const prev=p.y
+    g.human(p,{...idle,z:1,fast:true},1/hz)
+    assert(Math.abs(p.y-prev)<.08,'slope jump '+[id,p.x,p.z,prev,p.y])
+    eq(p.y,-Math.max(0,Math.min(4,(p.z-lo)/2,(hi-p.z)/2)))
+    if(p.y===-4)deep=true
+   }
+   assert((p.z-goal)*s<=0&&deep&&p.y===0,'portal blocked '+[id,x,p.z,p.y])
+  }
+ }
+ for(const lift of a.lifts){
+  const {x,z,top,dx,dz}=lift
+  g.start(0,1)
+  const q=g.me
+  Object.assign(q,{x,z,y:0,vy:0,yaw:Math.atan2(dx,-dz)})
+  advance(g,5*hz)
+  assert(Math.abs(q.y-top)<.001,'lift ascent '+[id,q.y])
+  assert.equal(g2.platforms[0].h,0)
+  assert.equal(trace(x,1,z,0,1,0,8,g.arena.walls),0)
+  advance(g,6*hz);assert.equal(q.y,0)
+  advance(g,5*hz)
+  advance(g,30,{...idle,z:1})
+  advance(g,6*hz)
+  assert(Math.abs(q.y-top)<.001&&(q.x-x)*dx+(q.z-z)*dz>2,'lift exit '+[id,x,z,q.x,q.y,q.z])
+ }
+ console.log('PASS',a.theme.name,'continuous ramps both ways, underground rays, lift cycle and dismount')
+}
+
+for(let id=0;id<5;id++)for(let i of [1,5]){
+ const g=new Match(()=>{},api.exports.arenaFor(id))
+ g.start(0,3)
+ const a=g.actors[i];a.role='wing'
+ for(const o of g.actors)if(o!==a)o.dead=100
+ let depth=0
+ for(let j=0;j<1200;j++){
+  g.bot(a,1/60);g.time+=1/60
+  depth=Math.min(depth,a.y)
+  if(Math.hypot(a.x,a.z)<zonesize&&a.y===0)break
+ }
+ assert(depth===-4&&a.y===0&&Math.hypot(a.x,a.z)<zonesize,'bot tunnel flank '+[id,i,a.x,a.y,a.z])
+}
+console.log('PASS wing flank through both tunnels to every capture zone')

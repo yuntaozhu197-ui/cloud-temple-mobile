@@ -6,6 +6,7 @@ import {moveBot,teamOrders} from './squad.js'
 export {GOAL,LIMIT} from './rules.js'
 import {guns,names,lineup} from './weapons.js'
 import {arenaFor,zonesize,trace,halfWidth,halfDepth} from './map.js'
+import {below,opening,liftHeight} from './passages.js'
 const rd=Math.random
 const mx=halfWidth-1,mz=halfDepth-1
 const X=mx*2+1,Z=mz*2+1,N=X*Z,cell=(x,z)=>clamp(Math.round(x+mx),0,X-1)+X*clamp(Math.round(z+mz),0,Z-1)
@@ -13,7 +14,8 @@ const xOf=i=>i%X-mx,zOf=i=>(i/X|0)-mz
 const neighbors=[1,-1,X,-X,1+X,-1+X,X-1,-X-1]
 const dist=(a,b)=>hypot(a.x-b.x,a.z-b.z)
 function blocked(arena,x,z,r){
- return nearby(arena,x,z).some(o=>o.y<1.94&&x>o.l-r&&x<o.r+r&&z>o.f-r&&z<o.b+r)
+ return opening(arena,x,z,r)||arena.lifts.some(o=>abs(x-o.x)<1.5+r&&abs(z-o.z)<1.5+r)||
+ nearby(arena,x,z).some(o=>o.h>0&&o.y<1.94&&x>o.l-r&&x<o.r+r&&z>o.f-r&&z<o.b+r)
 }
 function navData(arena){
  const grid=Array.from({length:N},(_,i)=>blocked(arena,xOf(i),zOf(i),.48))
@@ -46,7 +48,7 @@ function nearby({walls,sectors},x,z){
  const i=Math.floor(x/4),j=Math.floor(z/4),key=64*j+i
  let list=sectors.get(key)
  if(!list){
-  list=walls.filter(o=>o.l<4*i+5&&o.r>4*i-1&&o.f<4*j+5&&o.b>4*j-1)
+  list=walls.filter(o=>!o.ground&&o.l<4*i+5&&o.r>4*i-1&&o.f<4*j+5&&o.b>4*j-1)
   sectors.set(key,list)
  }
  return list
@@ -60,20 +62,22 @@ function slide(a,dx,dz){
  for(let o of nearby(a.arena,a.x,a.z))if(blocked(o))a.x=dx>0?o.l-r:o.r+r
  }
  if(dz){
+ const was=a.z
  a.z=clamp(a.z+dz,.5-halfDepth,halfDepth-.5)
  for(let o of nearby(a.arena,a.x,a.z))if(blocked(o))a.z=dz>0?o.f-r:o.b+r
+ if(a.y<-.035&&a.y>-2.12&&below(a.arena,a.x,a.z,-4)===-4)a.z=was
  }
  // Step up as soon as the leading foot reaches a tread. This also keeps
  // corrections from the authoritative server on the same floor.
  if(a.vy<=0)for(let o of nearby(a.arena,a.x,a.z))if(o.step&&o.h>a.y&&o.h<=a.y+step&&touches(a,o)){a.y=o.h;a.vy=0}
 }
 function vertical(a,dt,jump){
- let floor=0,ceiling=Infinity,step=false
+ let floor=below(a.arena,a.x,a.z,a.y),ceiling=floor===-4?-2.12:Infinity,step=false
  for(let o of nearby(a.arena,a.x,a.z))if(touches(a,o)){
   if(o.h<=a.y+.035&&o.h>floor){floor=o.h;step=o.step}
   if(o.y>=a.y+1.82)ceiling=min(ceiling,o.y-1.82)
  }
- if(step&&a.vy===0&&a.y-floor<=.242)a.y=floor
+ if((step||floor<0)&&a.vy===0&&a.y-floor<=.242)a.y=floor
  a.vy-=21*dt;a.y+=a.vy*dt
  if(a.y>ceiling){a.y=ceiling;a.vy=0}
  if(a.y<=floor){a.y=floor;a.vy=jump?7.38:0}
@@ -85,7 +89,30 @@ export function canSee(a,b,clouds=[]){
 }
 export class Match{
  constructor(event=()=>{},arena=arenaFor()){
- this.arena=arena;this.nav=arena.nav??=navData(arena);this.event=event
+ this.nav=arena.nav??=navData(arena);this.event=event
+ // Cache static layout and navigation, never the moving geometry of another room.
+ this.platforms=arena.lifts.map(({x,z,top,dx,dz})=>({x,z,top,dx,dz,l:x-1.5,r:x+1.5,f:z-1.5,b:z+1.5,w:3,d:3,y:0,h:0,step:true}))
+ const walls=[...arena.walls,...this.platforms]
+ walls.ramps=arena.ramps
+ this.arena={...arena,walls,sectors:new Map()}
+ }
+ syncLifts(time){
+  for(const o of this.platforms){
+   const prev=o.h
+   o.h=liftHeight(time,o.top)
+   if(prev===o.h)continue
+   for(const a of this.actors){
+    if(a.dead||a.vy!==0||!touches(a,o)||abs(a.y-prev)>.015)continue
+    const nearbyWalls=nearby(a.arena,a.x,a.z)
+    if(o.h<prev&&nearbyWalls.some(q=>q!==o&&touches(a,q)&&abs(q.h-prev)<.01))continue
+    // Keep riders' heads clear of the overhang on the way up.
+    if(o.h>prev&&nearbyWalls.some(q=>q!==o&&touches(a,q)&&q.y<o.h+1.82&&q.h>o.h+.035)){
+     if(o.dx)a.x=o.x+o.dx*1.1
+     if(o.dz)a.z=o.z+o.dz*1.1
+    }
+    a.y=o.h
+   }
+  }
  }
  start(weapon,difficulty,nick=0,roster=null,skin=0){
  this.level=difficulty;this.time=0;this.left=LIMIT;this.score=[0,0];this.done=false;this.online=!!roster;this.past=[]
@@ -96,7 +123,7 @@ export class Match{
  let slot=roster?.[id]
  return {arena:this.arena,name:names[slot?.nick??n],id,slot:id,skin:skinId(slot?.skin??(id?others[id-1]:skin)),team:+(id>=TEAM),faction:+(id>=TEAM),nemesis:-1,kills:0,deaths:0,occupy:0,streak:0,weapon:slot?.gun??(id?(difficulty===3&&id===5?3:preset[id]):weapon)}
  })
- this.me=this.actors[0];this.actors.forEach(a=>this.spawn(a))
+ this.me=this.actors[0];this.actors.forEach(a=>this.spawn(a));this.syncLifts(0)
  this.point=this.arena.point;this.owner=-1;this.inZone=[0,0];this.contested=false
  this.event('zone',this.point)
  }
@@ -232,6 +259,7 @@ export class Match{
  update(dt,c,inputs=null){
  if(this.done)return
  dt=min(dt,LIMIT-this.time)
+ this.syncLifts(this.time+dt)
  if(this.time>=this.nextOrders){teamOrders(this,inputs);this.nextOrders=this.time+(this.level===3?.32:.65)}
  for(let a of this.actors){
  if(a.dead){a.dead=max(0,a.dead-dt);if(a.dead<1e-8){this.spawn(a)}continue}
@@ -243,7 +271,7 @@ export class Match{
  }
  advanceItems(this,dt)
  let counts=this.inZone=[0,0]
- for(let a of this.actors)if(!a.dead&&a.y<4&&dist(a,this.point)<=zonesize){counts[a.team]++;a.occupy+=dt}
+ for(let a of this.actors)if(!a.dead&&a.y>=-.01&&a.y<4&&dist(a,this.point)<=zonesize){counts[a.team]++;a.occupy+=dt}
  this.contested=counts[0]>0&&counts[1]>0
  let old=this.owner
  this.owner=this.contested?-1:counts[0]?0:counts[1]?1:-1

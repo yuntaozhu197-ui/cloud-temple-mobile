@@ -4,10 +4,10 @@ import {PI,sin,cos,cyl,orb} from './art.js'
 // approaches meet different faces of the same cover without a spawn advantage.
 const courts=[
  null,
- [[3.5,4.9,3.8,1.2,1.16],[-2.8,6,2.6,1.8,2.6],[-5.8,2.4,1.2,3.6,1],[3.3,.7,1.5,2,2.25]],
- [[2.2,5.9,2.2,1.3,1.12],[-4.9,3.6,2.4,2.4,2.85],[6.6,1.6,1.35,3,1.22],[-2.55,.8,1,2.9,1]],
- [[-3,5.1,4,1,2.3],[-5.1,3.9,1,3.4,1.21],[3.5,3.6,2.4,2.4,1.19],[6,-.9,1.5,3,2.9],[1.86,.31,1.2,1.6,1.07]],
- [[3.6,5,1,4,2.1],[-3.9,5.15,3.6,1,1.05],[6.3,1.3,2.8,1.3,1.08],[-2.6,1.15,2.4,1.3,1.2]]
+ [[3.5,4.9,3.8,1.2,1.16],[-5.8,2.4,1.2,3.6,1],[3.3,.7,1.5,2,2.25]],
+ [[2.2,5.9,2.2,1.3,1.12],[6.6,1.6,1.35,3,1.22],[-2.55,.8,1,2.9,1]],
+ [[-3,5.1,4,1,2.3],[-5.1,3.9,1,3.4,1.21],[6,-.9,1.5,3,2.9],[1.86,.31,1.2,1.6,1.07]],
+ [[-3.9,5.15,3.6,1,1.05],[6.3,1.3,2.8,1.3,1.08],[-2.6,1.15,2.4,1.3,1.2]]
 ]
 export function district({scene,arena,m,B,F,block,solid,tube,bar,shade,cargo,box,barrier}){
  const {id,theme:t}=arena,{wall,edge,accent}=t,{flat,glow}=m
@@ -287,7 +287,7 @@ export function district({scene,arena,m,B,F,block,solid,tube,bar,shade,cargo,box
    for(let i=-1;i<2;i++)B(flat,0x63322e,x+i*1.36,5.86,8.975*s,.55,1.41,.09)
    dome(x,13*s,2.9,8.38)
    tree(k*20.5*s,9*s,9)
-   stall(k*8*s,5.8*s,k>0?0xef5337:accent)
+   stall(k*(k>0?8:9.35)*s,5.8*s,k>0?0xef5337:accent)
    if(k>0)stall(k*24*s,23*s,0xbb2648)
    stall(k*34*s,4*s,accent)
    deck(k*35*s,18*s,9,15,6,6,0xe39158)
@@ -342,8 +342,8 @@ export function district({scene,arena,m,B,F,block,solid,tube,bar,shade,cargo,box
   dome(s*11,22*s,2.6,4)
   for(let i=-2;i<=2;i++){
    const v=(19+i*1.26)*s
-   bar(0x633528,-7,6.3,v,7,6.3,v,.042)
-   for(let j=-5;j<=5;j++)B(flat,[accent,0xdf5137,0xffae32][(j+5)%3],j*1.17,6,v,.59,.62,.048,0,0,.23)
+   bar(0x633528,-7,7.45,v,7,7.45,v,.042)
+   for(let j=-5;j<=5;j++)B(flat,[accent,0xdf5137,0xffae32][(j+5)%3],j*1.17,7.15,v,.59,.62,.048,0,0,.23)
   }
  }
  function spire(x,z,w,d,h){
@@ -407,6 +407,7 @@ export function district({scene,arena,m,B,F,block,solid,tube,bar,shade,cargo,box
   // Two new station galleries feed into the elevated loop via gaps in its guardrails.
   const u=s*23
   deck(u,0,5.4,28,y,.52,0x494075)
+  deck(u,14.25*s,3,.5,y,.52,0x494075)
   for(const k of signs){
    const v=k*9
    deck(s*17.9,v,5.36,2.58,y,.49,edge)
@@ -469,10 +470,11 @@ export function district({scene,arena,m,B,F,block,solid,tube,bar,shade,cargo,box
   eaves(x,12.23,z,8,8)
   // Shallow ponds flank a raised wooden crossing. Stepped ends allow either approach.
   for(let k of signs){
-   B(flat,0x428e95,k*7,.015,21*s,9,.015,12)
+   const pond=k===s?5:9
+   B(flat,0x428e95,k*(2.5+pond/2),.015,21*s,pond,.015,12)
    for(let j=0;j<20;j++){
     const a=j*2.4
-    B(flat,j%3?0x7bb189:0x96c5bc,k*7+sin(a)*3.8,.032,21*s+cos(a)*5,.42+j%3*.16,.012,.46,0,a,0,cyl(7))
+    B(flat,j%3?0x7bb189:0x96c5bc,k*(2.5+pond/2)+sin(a)*(pond/2-.7),.032,21*s+cos(a)*5,.42+j%3*.16,.012,.46,0,a,0,cyl(7))
    }
   }
   for(let j=-7;j<=7;j++){
@@ -503,7 +505,7 @@ export function district({scene,arena,m,B,F,block,solid,tube,bar,shade,cargo,box
     for(let i=3;i<h;i+=1.5)B(flat,0x679454,u+.47,i,v,2.1,.34,.68,0,j,.4,orb(6))
    }
   }
-  tree(s*3.6,s*6.5,6.7);tree(-s*11,14*s,8)
+  tree(s*5.9,s*7.8,6.7);tree(-s*11,14*s,8)
   // Koi shallows and a raised dogleg path cut through the bamboo.
   B(flat,0x388b8a,23*s,.019,0,13,.021,27)
   for(let j=-4;j<=4;j++){
@@ -573,8 +575,18 @@ export function district({scene,arena,m,B,F,block,solid,tube,bar,shade,cargo,box
   if(garden&&i%2===0)B(flat,0xf0dbcd,u*2.2,.011,v*2.2,1.05,.009,2.7,0,a,0,orb(7))
  }
  if(!snow)for(let i=-12;i<=12;i++){
-  B(flat,edge,4*i,.004,0,.027,.006,96)
-  B(flat,edge,0,.004,4*i,96,.006,.027)
+  for(const flip of [true,false]){
+   let start=-48
+   const line=end=>{
+    const p=(start+end)/2,d=end-start
+    B(flat,edge,flip?4*i:p,.004,flip?p:4*i,flip?.027:d,.006,flip?d:.027)
+   }
+   for(const r of arena.ramps.map(o=>[flip?o.x:o.start+4*o.dir,flip?o.start+4*o.dir:o.x]).sort((a,b)=>a[1]-b[1])){
+    if(Math.abs(4*i-r[0])>(flip?1.67:4.02))continue
+    line(r[1]-(flip?4:1.65));start=r[1]+(flip?4:1.65)
+   }
+   line(48)
+  }
  }
  for(let i=0;i<40;i++){
   const a=i*PI/20,x=sin(a)*(71+i%3*9),z=cos(a)*(71+i%3*9),h=11+((i*7)%13)*(city?3:1)

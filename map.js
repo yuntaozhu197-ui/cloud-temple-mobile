@@ -2,6 +2,7 @@ import * as T from 'three'
 import {V,clamp,PI,sin,cos,abs,max,min,R,rand,pick,cyl,orb,Batch,plume,paint} from './art.js'
 import {arenas,mapId} from './arenas.js'
 import {district} from './district.js'
+import {routesFor,opening,passages,rampTrace,vehicle} from './passages.js'
 export const points=[{x:0,z:0,id:'◆',name:'中转广场'}]
 export const halfWidth=48,halfDepth=48
 export const sideLanes=[
@@ -12,7 +13,7 @@ export const zonesize=8.8
 export function layout(id){
  id=mapId(id)
  const theme=arenas[id]
- return {id,theme,walls:[],stairs:[],fires:[],sectors:new Map(),point:{...points[0],name:theme.point}}
+ return {id,theme,...routesFor(id),walls:[],stairs:[],fires:[],sectors:new Map(),point:{...points[0],name:theme.point}}
 }
 const cached=[layout(0)]
 export const {walls,stairs,fires}=cached[0]
@@ -24,7 +25,9 @@ export function arenaFor(id=0){
 }
 export function trace(x,y,z,dx,dy,dz,dist,walls=arenaFor().walls){
  const ix=1/(dx||1e-10),iy=1/(dy||1e-10),iz=1/(dz||1e-10)
- if(dy<0)dist=min(dist,-y*iy)
+ if(walls.ramps){
+  if(y<0||y+dy*dist<=0)dist=rampTrace(walls.ramps,x,y,z,dx,dy,dz,dist)
+ }else if(dy<0&&y>=0)dist=min(dist,-y*iy)
  for(let o of walls){
  let a=(o.l-x)*ix,b=(o.r-x)*ix,c=(o.f-z)*iz,d=(o.b-z)*iz
  let l=max(min(a,b),min(c,d)),h=min(max(a,b),max(c,d))
@@ -79,16 +82,18 @@ export function buildMap(scene,m={},arena=cached[0]){
  }),transparent:true,depthWrite:false,side:T.DoubleSide,vertexColors:true})
  const burn=(x,y,z,size,ang=0)=>!id&&B(blast,0xffffff,x,y,z,size,size,1,0,ang,R(-.32,.32),plane)
  let nr=scene&&!id?[m.stencil('04','#eee4d6','#343c41'),m.stencil('12','#ffdb7d','#683a27')]:[]
- B(id?flat:asphalt,theme.base,0,-.14,0,108,.28,110)
+ const moveLifts=passages({arena,m,scene,B,block,solid,bar})
+ for(const s of [-1,1])vehicle({arena,m,scene,B,solid,shade,bar},s)
  for(let s of [-1,1]){
  if(!id)for(let z=-46;z<48;z+=3.5)B(wall,0xd3a857,s*3.52,.008,z,.105,.009,2.9)
- if(!id)for(let x=-23;x<26;x+=4) B(wall,0xd1b269,x,.01,4.7*s,3.6,.007,.11)
+ if(!id)for(let x=-23;x<26;x+=4)if(!opening(arena,x,4.7*s,1.8))B(wall,0xd1b269,x,.01,4.7*s,3.6,.007,.11)
  if(!id)for(let i=-2;i<=2;i++){
  B(metal,0x464444,3*s,.014,i*12, .46,.014,1.25)
  }
  }
  if(scene&&!id)for(let i=0;i<3200;i++){
  const x=R(-halfWidth,halfWidth),z=R(-halfDepth,halfDepth),sz=R(.018,.145)
+ if(opening(arena,x,z,.08))continue
  B(flat,pick([0x575552,0x373636,0x988d7c,0x63554a,0x747573]),x,.016,z,sz,.012,sz*R(.28,1.1),0,rand()*PI)
  }
  function debris(x,z,r,n){
@@ -344,16 +349,15 @@ export function buildMap(scene,m={},arena=cached[0]){
  // Both approaches have full-height and lower cover inside the scoring circle.
  // The center line and the four diagonal approaches stay open.
  bags(2.62*i,5.66*i,5)
- box(-2.57*i,5.24*i,0,1.58);box(-2.57*i,5.24*i,1.4378,1.58)
  barrier(-5.82*i,2.75*i,true)
  box(5.83*i,1.48*i,0,1.66);box(5.83*i,1.48*i,1.5106,1.66)
  box(3.21*i,.67*i,0,1.53)
- box(9.55*i,1.85*i,0,1.69);box(9.55*i,1.85*i,1.54,1.64);barrel(10.86*i,2.17*i)
+ box(8.05*i,1.85*i,0,1.69);box(8.05*i,1.85*i,1.54,1.64);barrel(12.15*i,2.17*i)
  barrier(13*i,-2.75*i,true)
  wreck(23*i,7*i);bags(-17.2*i,6*i)
  box(-22*i,16*i);box(-22*i,17.57*i);box(-22*i,17.57*i,1.365)
  barrel(-16*i,21.32*i);barrel(-16.86*i,21.12*i)
- barrier(18*i,26*i);barrier(7.26*i,-26*i)
+ barrier(16.35*i,26*i);barrier(7.26*i,-26*i)
  debris(2.42*i,5.66*i,1.49,25);debris(-4.45*i,15.76*i,1.65,48);debris(3.42*i,18.54*i,1.34,36)
  }
  cargo(23.65,-5.6,true,0x456c70);cargo(23.65,-5.6,true,0xad4d2c,2.85)
@@ -364,7 +368,7 @@ export function buildMap(scene,m={},arena=cached[0]){
   const signboard=scene&&m.stencil(mark,'#fff4ce',s<0?'#126260':'#ac4917')
   const coat=s<0?0x247b7b:0xcc5721
   const lane=28.5*s
-  const line=(x,z,w,d)=>B(flat,color,x,.028,z,w,.016,d)
+  const line=(x,z,w,d)=>{if(!opening(arena,x,z,.7))B(flat,color,x,.028,z,w,.016,d)}
   const arrow=(x,z,dir)=>{
    for(let k of [-1,1])B(flat,color,x,.032,z+.26*k,.84,.02,.154,0,dir*k*.69)
   }
@@ -471,9 +475,9 @@ export function buildMap(scene,m={},arena=cached[0]){
  }
  }
  far.finish(scene,false);b.finish(scene)
- return effects(scene,m,arena)
+ return effects(scene,m,arena,moveLifts)
 }
-function effects(scene,m,arena){
+function effects(scene,m,arena,moveLifts){
  const {fires,id}=arena,smoke=fires.length&&plume(),puffs=[]
  for(let [x,y,z,s] of fires){
  const mobile=typeof matchMedia==='function'&&matchMedia('(pointer:coarse)').matches
@@ -498,6 +502,7 @@ function effects(scene,m,arena){
  dust.setAttribute('position',new T.BufferAttribute(arr,3))
  let sparks=new T.Points(dust,new T.PointsMaterial({size:id===1?.085:id===4?.12:.034,color:id===1?0xffffff:id===4?0xffacc5:0xffd492,transparent:true,opacity:.65,depthWrite:false}));scene.add(sparks)
  return (tm,zone,color)=>{
+ moveLifts(tm)
  flag.position.set(zone.x,0,zone.z);mat.color.set(color);cloth.material.color.set(color)
  let p=cloth.geometry.attributes.position
  for(let i=0;i<p.count;i++){

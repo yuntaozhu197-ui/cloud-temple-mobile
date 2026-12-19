@@ -90,7 +90,7 @@ export function teamOrders(g,inputs){
   const squad=g.actors.filter(a=>a.team===side),plan=g.orders[side]
   const bots=squad.filter(a=>inputs?!inputs[a.id]:a!==g.me)
   const alive=squad.filter(a=>!a.dead)
-  const inside=alive.filter(a=>a.y<4&&dist(a,g.point)<=zonesize)
+  const inside=alive.filter(a=>a.y>=-.01&&a.y<4&&dist(a,g.point)<=zonesize)
   plan.urgent=g.inZone[1-side]>0&&!inside.length||g.score[1-side]>39&&g.owner!==side||g.left<14
   if((plan.until||0)<g.time)plan.target=null
   if(g.level===3){
@@ -126,6 +126,14 @@ function upstairs(g,a,plan){
 }
 function groundRoute(g,a,plan,see){
  const order=g.orders[a.team],s=front(a)
+ const tunnel=g.arena.tunnels.find(q=>a.y<-.01?Math.abs(q.x-a.x)<2:q.s===s)
+ if(tunnel&&(a.y<-.01||(!order.urgent&&a.z*s>tunnel.entry*s+2&&
+   (a.role==='wing'||(a.role==='right'||a.role==='left')&&a.deaths%2===0)))){
+  const {x,entry,exit}=tunnel
+  const start=entry+tunnel.s,end=exit-tunnel.s
+  const path=a.y<-.01?[]:[...plan(g.nav,a,x,start),point(x,start)]
+  return path.concat(point(x,end),plan(g.nav,point(x,end),s*1.2,0))
+ }
  if(g.level===3){
   if(a.role==='rear')return rearRoute(g,a,plan,see)
   const wing=a.role==='wing',sign=order.screenUntil>g.time?order.screenSide:s*(a.deaths%2?1:-1)

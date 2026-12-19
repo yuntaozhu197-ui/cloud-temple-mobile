@@ -59,7 +59,7 @@ export class HUD{
  if(type==='hurt')this.damage.push({time:t,ang:Math.atan2(d.x-g.me.x,g.me.z-d.z)})
  if(type==='spawn'&&(!d||d.id===g.me.id)){this.damage=[];this.hit=this.kill=this.killer=null}
  }
- radarMap({walls,stairs,id}){
+ radarMap({walls,stairs,id,tunnels,lifts}){
  if(this.map)return this.map
  let map=this.map=document.createElement('canvas')
  map.width=(halfWidth+1)*20;map.height=(halfDepth+1)*20
@@ -73,10 +73,19 @@ export class HUD{
  if(id)for(let o of walls)if(o.y>=3&&o.h-o.y<.85&&o.w*o.d>20){
   cx.fillStyle='#529eac';cx.fillRect(o.l,o.f,o.w,o.d)
  }
- for(let o of walls)if(o.y<1.6){
+ for(let o of walls)if(o.y<1.6&&o.h>0){
  cx.fillStyle=o.h>1.62?'#8394a0':'#536575';cx.fillRect(o.l,o.f,o.w,o.d)
  }
  for(const s of stairs)if(!s.lo){cx.fillStyle=gold;cx.fillRect(s.x-s.width/2,s.start,s.width,s.end-s.start)}
+ cx.fillStyle='#42ffe4'
+ for(const {x,lo,hi} of tunnels){
+  for(let z=lo+8;z<hi-8;z+=2.7)cx.fillRect(x-.57,z,1.14,1.45)
+  for(const z of [lo,hi-8])cx.fillRect(x-1.65,z,3.3,8)
+ }
+ for(const {x,z} of lifts){
+  cx.fillStyle='#ff9622';cx.fillRect(x-2,z-2,4,4)
+  cx.fillStyle='#fff9bd';cx.fillRect(x-.87,z-.87,1.74,1.74)
+ }
  return map
  }
  draw(field,tab,touch){
@@ -101,7 +110,7 @@ export class HUD{
  c.globalAlpha=clamp(1-(t-k.time)/.72)
  path(c,'#ff3930',-46,-95,0,-119,46,-95,0,-105);c.restore()
  }}
- const z=g.point,D=hypot(z.x-p.x,z.z-p.z),active=D<=zonesize&&!p.dead&&p.y<4,cc=g.owner<0?gold:colors[g.owner^p.faction]
+ const z=g.point,D=hypot(z.x-p.x,z.z-p.z),active=D<=zonesize&&!p.dead&&p.y>=-.01&&p.y<4,cc=g.owner<0?gold:colors[g.owner^p.faction]
  const los=g.actors.map(a=>!replay&&a.id&&!a.dead&&(a.team===0||canSee(p,a,g.clouds)))
  let marker
  if(!active&&!p.dead){
@@ -235,6 +244,12 @@ export class HUD{
  let hint=p.skid?'滑铲':p.prone?'趴下':p.y>=8.6?'屋顶':p.y>=4.1?(['二楼','冰川高地','拱廊屋顶','环形天桥','临水亭阁'][g.arena.id]):t<5?sides[p.faction]+' · '+g.arena.theme.name+(g.level===3?' · 超强':''):''
  if(!p.skid&&!p.prone&&abs(p.x)>25.8&&p.y<3)hint=g.arena.theme.lanes[p.x>0?1:0]
  if(!p.skid&&!p.prone&&g.arena.stairs.some(s=>Math.abs(p.x-s.x)<3&&Math.abs(p.z-s.start)<3.5&&Math.abs(p.y-s.lo)<1.25))hint=g.arena.id?'沿黄线登高':p.y>3?'沿黄梯登顶':'沿黄梯上楼'
+ if(p.y<-.2)hint='地下坑道'
+ else if(g.arena.ramps.some(r=>hypot(p.x-r.x,p.z-r.start)<3)&&p.y<1)hint='沿青色灯带下坡'
+ for(const lift of g.platforms)if(hypot(p.x-lift.x,p.z-lift.z)<2.7){
+  if(abs(p.y-lift.h)<.1)hint=lift.h===lift.top?'已到站 · 沿箭头离开':'自动升降梯'
+  else if(p.y<.15)hint='等待升降梯'
+ }
  if(hint){
   let w=hint.length*19+35
   path(c,'#081520bc',X-w/2,H-132,X+w/2,H-132,X+w/2-9,H-103,X-w/2+9,H-103)

@@ -62,6 +62,7 @@ export class Net{
  snap([ms,b,r,nb,nr,rows,events,done,world=[]]){
  let g=this.game,p=g.me,now=performance.now(),old=g.owner
  g.time=ms/1000;g.left=max(0,LIMIT-g.time);g.score=this.flip?[r/1000,b/1000]:[b/1000,r/1000]
+ g.syncLifts(g.time)
  g.inZone=this.flip?[nr,nb]:[nb,nr];g.contested=!!(nb&&nr)
  g.owner=g.contested?-1:g.inZone[0]?0:g.inZone[1]?1:-1
  if(old!==g.owner)g.event('captured',g.owner)
