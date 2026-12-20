@@ -2,6 +2,7 @@ import * as T from 'three'
 import {V,clamp,PI,sin,cos,max,min,R,rand,materials,sky,paint} from './art.js'
 import {buildMap,points,layout} from './map.js'
 import {viewWeapon,guns} from './actors.js'
+import {handBlade,bladeModel,wield} from './blades.js'
 import {avatar} from './avatars.js'
 import {pose} from './motion.js'
 import {crew} from './crew.js'
@@ -66,9 +67,16 @@ export class Field {
   for(const a of this.match.actors){
    const old=this.cast[a.slot]
    let h=old
-   if(!old||old.skin!==a.skin||old.faction!==a.faction){
+   if(!old||old.blade!==(this.match.duel?a.weapon:null)||old.skin!==a.skin||old.faction!==a.faction){
     old?.dispose()
-    h=this.cast[a.slot]=avatar(a.skin,a.faction)
+    h=this.cast[a.slot]=avatar(a.skin,a.faction,false,this.match.duel)
+    h.blade=this.match.duel?a.weapon:null
+    if(h.blade){
+     const metal=new T.MeshLambertMaterial({vertexColors:true}),light=new T.MeshBasicMaterial({vertexColors:true})
+     h.mats.push(metal,light)
+     const model=bladeModel(a.weapon,metal,light)
+     model.scale.setScalar(1.34);h.prop.add(model)
+    }
     this.scene.add(h.group)
    }
    h.x=null;h.flash=0
@@ -97,9 +105,20 @@ export class Field {
  add(mesh,loc,t,vel){
  mesh.position.copy(loc);this.scene.add(mesh);this.fx.push({mesh,t,vel})
  }
+ clash({a,t}){
+  if(this.match.me.dead||this.fx.length>135)return
+  const origin=V(t.x,t.y+t.eye*.78,t.z)
+  if(origin.distanceToSquared(this.camera.position)>240)return
+  origin.addScaledVector(V(a.x-t.x,0,a.z-t.z).normalize(),.41)
+  for(let j=0;j<(this.quality===0?4:9);j++){
+   const f=this.effect('spray');f.scale.setScalar(j?.13:.62)
+   this.add(f,origin,j?.16:.084,V(R(-3.7,3.7),R(-1.3,4.9),R(-3.7,3.7)))
+  }
+ }
  shot({a,end,src,dir,victim,pelletEnds}){
  if(!a||!end||!src||this.fx.length>144)return
  const vector=v=>Array.isArray(v)?V(...v):V(v.x,v.y,v.z)
+ if(this.match.duel)return
  this.replay.shot(a.id,this.match.time)
  if(this.match.me.dead)return
  let player=a.id===0,s=vector(src)
@@ -151,7 +170,7 @@ export class Field {
  const tuck=replay?0:sin(PI*this.toss/.42)
  const weapon=p.weapon,w=guns[weapon]
  let v=this.view[weapon]
- if(!v){v=this.view[weapon]=viewWeapon(weapon,this.mat);this.viewmodel.add(v.root)}
+ if(!v){v=this.view[weapon]=w.melee?handBlade(weapon,this.mat):viewWeapon(weapon,this.mat);this.viewmodel.add(v.root)}
  const mesh=v.root
  if(weapon!==this.active||tm<this.lastTime){
  const s=crew[p.skin];v.sleeve.color.set(s.coat);v.cuff.color.set(s.trim)
@@ -212,7 +231,8 @@ export class Field {
  -.094+.056*hip+.041*k+.063*reload)
  mesh.rotation.set(.018*hip+(.014+.043*hip)*k-.1*spr+.28*reload,.124*hip+.016*bob*hip+.46*spr-.155*reload,
  -.04*hip-.42*tuck-.33*skid*hip-.75*reload+.195*spr-.019*cos(step)*motion*hip,'YXZ')
- v.flash.visible=k>.51;this.flashLamp.intensity=k>.51?.59:0
+ if(w.melee)wield(mesh,p,tm,spr,bob,aspectMul)
+ v.flash.visible=!w.melee&&k>.51;this.flashLamp.intensity=!w.melee&&k>.51?.59:0
  this.flashLamp.position.set(.02,-.137,-.818)
  r.clearDepth();r.render(this.viewmodel,this.eye)
  }

@@ -3,7 +3,7 @@ import {key} from './bindings.js'
 import {colors} from './scene.js'
 import {zonesize,halfWidth,halfDepth,sideLanes} from './map.js'
 import {guns} from './weapons.js'
-import {TEAM,sides,duty,dutyNames} from './rules.js'
+import {DUEL_GOAL,TEAM,sides,duty,dutyNames} from './rules.js'
 import {canSee,GOAL} from './match.js'
 export const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')
 const percent=s=>(Math.round(clamp(s/GOAL)*1000+1e-7)/10).toFixed(1)+'%'
@@ -113,7 +113,7 @@ export class HUD{
  const z=g.point,D=hypot(z.x-p.x,z.z-p.z),active=D<=zonesize&&!p.dead&&p.y>=-.01&&p.y<4,cc=g.owner<0?gold:colors[g.owner^p.faction]
  const los=g.actors.map(a=>!replay&&a.id&&!a.dead&&(a.team===0||canSee(p,a,g.clouds)))
  let marker
- if(!active&&!p.dead){
+ if(!g.duel&&!active&&!p.dead){
  let pos=project(z.x,4.9,z.z),ang=Math.atan2(z.x-p.x,p.z-z.z)-p.yaw
  let left=touch?W*.18:56,right=touch?W*.87:W-56
  let x=pos.behind?(sin(ang)>0?right:left):clamp(pos.x,left,right),y=clamp(pos.y,165,H-180)
@@ -156,7 +156,7 @@ export class HUD{
  c.save();c.translate(X,top);c.scale(scoreScale,scoreScale)
  path(c,'#0b1722e0',-231,0,231,0,211,51,-211,51)
  for(let i of [0,1]){
- let side=i?1:-1,idx=i^p.faction,frac=clamp(g.score[idx]/GOAL)
+ let side=i?1:-1,idx=i^p.faction,frac=clamp(g.score[idx]/(g.duel?DUEL_GOAL:GOAL))
  c.save()
  if(i)c.scale(-1,1)
  let grad=c.createLinearGradient(-230,0,-46,0)
@@ -174,15 +174,15 @@ export class HUD{
  let mid=side*130
  text(sides[i],mid-51,20,touch?19:17)
  if(i===p.faction)path(c,gold,mid-84,15,mid-77,20,mid-84,25)
- text(percent(g.score[idx]),mid+22,21,27,white,'center',num)
+ text(g.duel?g.score[idx]+' / '+DUEL_GOAL:percent(g.score[idx]),mid+22,21,27,white,'center',num)
  }
  text(fmt(Math.ceil(g.left)),0,27,28,g.left<=20?'#ff8765':white,'center',num)
- const info=g.contested?'争夺中 · 暂停计时':g.owner<0?'无人占领':sides[g.owner^p.faction]+'占领'
+ const info=g.duel?'月蚀擂台 · 刀战':g.contested?'争夺中 · 暂停计时':g.owner<0?'无人占领':sides[g.owner^p.faction]+'占领'
  const infoColor=g.contested?gold:g.owner<0?'#e9f1f5':(g.owner^p.faction)?'#ff8d83':'#71deff'
  path(c,'#06131edb',-126,51,126,51,112,82,-112,82)
- text(g.inZone[p.faction],-91,68,21,blue,'center',num)
+ if(!g.duel)text(g.inZone[p.faction],-91,68,21,blue,'center',num)
  text(info,0,67,touch?18:16,infoColor)
- text(g.inZone[1-p.faction],91,68,21,'#ff7767','center',num)
+ if(!g.duel)text(g.inZone[1-p.faction],91,68,21,'#ff7767','center',num)
  c.restore()
  if(replay){
   const a=replay.progress
@@ -211,7 +211,7 @@ export class HUD{
   const cell=this.atlas.naturalWidth/3
   c.drawImage(this.atlas,(a.skin%3)*cell,Math.floor(a.skin/3)*cell,cell,cell,x+1,y+1,25,25)
  }else text(i+1,x+12.5,y+14,18,'#041822','center',num)
- const job=g.level===3&&i&&!a.dead?dutyNames[g.online?a.duty:duty(a,t)]:''
+ const job=!g.duel&&g.level===3&&i&&!a.dead?dutyNames[g.online?a.duty:duty(a,t)]:''
  const size=job?min(touch?17:16,114/a.name.length):touch?18:16
  text(a.name,x+33,y+13,size,a.dead?'#bdc4cc':white,'left')
  if(job)text(job,x+186,y+13,14,job==='投烟'?gold:'#84ecdd','right')
@@ -224,10 +224,10 @@ export class HUD{
  c.save();c.translate(W-radarRight-radarSize/2,radarY+radarSize/2);c.scale(radarSize/162,radarSize/162)
  shape(c,0,0,80,'#07131cdc');shape(c,0,0,81,'#c7d6e794',true)
  c.save();c.beginPath();c.arc(0,0,79,0,2*PI);c.clip()
- let m=1.59
+ let m=g.duel?3.55:1.59
  c.rotate(-p.yaw);c.translate(-p.x*m,-p.z*m)
  c.drawImage(this.radarMap(g.arena),-(halfWidth+1)*m,-(halfDepth+1)*m,2*(halfWidth+1)*m,2*(halfDepth+1)*m)
- shape(c,z.x*m,z.z*m,zonesize*m,cc+'44');shape(c,z.x*m,z.z*m,zonesize*m,cc,true)
+ if(!g.duel){shape(c,z.x*m,z.z*m,zonesize*m,cc+'44');shape(c,z.x*m,z.z*m,zonesize*m,cc,true)}
  for(let a of g.actors){
  if(!a.id||a.dead||a.team&&!los[a.id])continue
  shape(c,a.x*m,a.z*m,5.4,'#08121c');shape(c,a.x*m,a.z*m,4.45,colors[a.faction])
@@ -250,6 +250,7 @@ export class HUD{
   if(abs(p.y-lift.h)<.1)hint=lift.h===lift.top?'已到站 · 沿箭头离开':'自动升降梯'
   else if(p.y<.15)hint='等待升降梯'
  }
+ if(g.duel)hint=t<6?(touch?'轻击连斩 · 点重击蓄力':key('Mouse0')+' 轻击 · '+key('Mouse2')+' 重击'):''
  if(hint){
   let w=hint.length*19+35
   path(c,'#081520bc',X-w/2,H-132,X+w/2,H-132,X+w/2-9,H-103,X-w/2+9,H-103)
@@ -274,7 +275,24 @@ export class HUD{
  }else{
  const w=guns[p.weapon],low=w.cap===1?!p.mag:p.mag<=max(1,Math.ceil(w.cap*.19))
  // aiming and hit confirmation
- if(w.scatter&&!p.reload){
+ if(w.melee){
+  const tint='#'+w.color.toString(16).padStart(6,'0')
+  shape(c,X,Y,3.8,dark);shape(c,X,Y,2.4,white)
+  if(p.kick){
+   c.save();c.translate(X,Y)
+   const u=1-p.kick,contact=p.heavy?.4:.26
+   c.beginPath();c.arc(0,0,17,-PI/2,(u*2-.5)*PI);c.strokeStyle=p.heavy?gold:tint;c.lineWidth=2.6;c.stroke()
+   const k=(u-contact)/.19
+   if(Math.abs(k)<1){
+    c.globalAlpha=.65*(1-k*k);c.rotate(p.weapon===10?1.45:.24)
+    const w0=p.weapon===10?64:W*.24
+    c.translate(-k*W*.15,k*65)
+    c.beginPath();c.moveTo(-w0,55);c.quadraticCurveTo(0,-20,w0,-5);c.quadraticCurveTo(0,p.heavy?20:1,-w0,55)
+    c.fillStyle=tint;c.fill()
+   }
+   c.restore()
+  }
+ }else if(w.scatter&&!p.reload){
   c.save();c.translate(X,Y)
   const radius=29+11*(g.kick||0)-5*g.aim
   c.beginPath();c.ellipse(0,0,radius,radius*.72,0,0,PI*2)
@@ -314,7 +332,7 @@ export class HUD{
  text((k.head?'精准淘汰  ':'淘汰  ')+k.t.name+(p.streak>1?'    '+p.streak+' 连击':''),X,Y+103,16,gold)
  }else if(p.pass>0)text('出生保护',X,Y+98,touch?18:14,blue)
  if(p.reload){text('换弹中',X,Y+53,touch?18:15);box(X-48,Y+69,96,4,dark);box(X-48,Y+69,96*clamp(1-p.reload/w.reload),4,gold)}
- else if(low)text(touch?'弹量不足':'换弹  '+key('KeyR'),X,Y+59,touch?18:15,gold)
+ else if(!g.duel&&low)text(touch?'弹量不足':'换弹  '+key('KeyR'),X,Y+59,touch?18:15,gold)
  const y=H-max(bottomInset+8,touch?18:24)
  c.save();c.translate(X,y)
  // Single locked loadout above the health bar. Use the same silhouette as the menu.
@@ -329,8 +347,9 @@ export class HUD{
  c.restore()
  }else text(w.name,-85,-47,21,white,'center',num)
  text(w.label,-22,-48,touch?18:16,white,'left')
- text(p.mag,98,-46,32,low?gold:white,'right',num)
- text('/ '+w.cap,104,-45,18,'#d2dce3','left',num)
+ if(g.duel)text(p.heavy&&p.kick?'重击':p.kick?'轻击':'就绪',129,-47,16,gold,'right')
+ else text(p.mag,98,-46,32,low?gold:white,'right',num)
+ if(!g.duel)text('/ '+w.cap,104,-45,18,'#d2dce3','left',num)
  box(-156,-22,312,23,'#06111ad4')
  box(-150,-13,12,4,white);box(-146,-17,4,12,white)
  text(Math.ceil(p.hp),-131,-9,18,white,'left',num)
@@ -338,7 +357,7 @@ export class HUD{
  box(-94,-16,241*clamp(p.hp/100),11,p.hp<=32?red:'#e6f5ff')
  for(let j=1;j<4;j++)box(-94+j*241/4,-16,1.3,11,'#07142199')
  c.restore()
- if(!touch)for(const [j,n,label,binding] of [[0,p.frag,'手榴弹',key('KeyG')],[1,p.smoke,'烟雾弹',key('KeyH')]]){
+ if(!g.duel&&!touch)for(const [j,n,label,binding] of [[0,p.frag,'手榴弹',key('KeyG')],[1,p.smoke,'烟雾弹',key('KeyH')]]){
   const x=X-354+j*97
   c.globalAlpha=n?1:.54;box(x,y-66,91,56,dark);box(x,y-66,91,2,j?'#99dffc':gold)
   text(label,x+45,y-48,15);text(binding+' × '+n,x+45,y-25,binding.length>4?13:16,n?gold:white)
@@ -348,6 +367,7 @@ export class HUD{
  c.globalAlpha=clamp(9-t)
  box(24,H-163,380,60,dark)
  const tips=[key('KeyW')+' 前进    '+key('KeyA')+' / '+key('KeyD')+' 横移    '+key('KeyS')+' 后退    '+key('ControlLeft')+' 下蹲',key('ShiftLeft')+' 冲刺 + '+key('ControlLeft')+' 滑铲    '+key('KeyZ')+' 趴下    '+key('Mouse2')+' 开关镜    '+key('KeyR')+' 换弹']
+ if(g.duel)tips[1]=key('ShiftLeft')+' 冲刺 + '+key('ControlLeft')+' 滑铲    '+key('Mouse0')+' 连斩    '+key('Mouse2')+' 重击'
  for(let i=0;i<2;i++){
   c.font='700 15px'+cn
   text(tips[i],214,H-145+26*i,min(15,5400/c.measureText(tips[i]).width))
@@ -391,12 +411,12 @@ export class HUD{
  for(let i=0;i<2;i++){
  let y=-177+205*i
  box(-285,y-16,570,34,i?'#a22c3277':'#146d9788')
- text(sides[i]+(i===p.faction?' · 我方  ':'  ')+percent(g.score[i^p.faction]),-263,y,17,colors[i],'left')
- ;['淘汰','阵亡','驻点时间'].forEach((str,j)=>text(str,-41+j*133,y,15))
+ text(sides[i]+(i===p.faction?' · 我方  ':'  ')+(g.duel?g.score[i^p.faction]+' / '+DUEL_GOAL:percent(g.score[i^p.faction])),-263,y,17,colors[i],'left')
+ ;['淘汰','阵亡',g.duel?'连击':'驻点时间'].forEach((str,j)=>text(str,-41+j*133,y,15))
  for(let [j,a] of g.actors.filter(q=>q.faction===i).entries()){
  let y1=y+39+j*37
  text(a.name,-263,y1,16,a.id?white:gold,'left')
- ;[a.kills,a.deaths,fmt(a.occupy)].forEach((d,k)=>text(d,-41+k*133,y1,17,white,'center',num))
+ ;[a.kills,a.deaths,g.duel?a.streak:fmt(a.occupy)].forEach((d,k)=>text(d,-41+k*133,y1,17,white,'center',num))
  }}
  c.restore()
  }

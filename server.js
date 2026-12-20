@@ -5,13 +5,13 @@ import {readFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {randomInt,randomBytes} from 'node:crypto'
 import {WebSocketServer} from 'ws'
-import {mapId,validMap} from './arenas.js'
+import {mapId,validMap,DUEL} from './arenas.js'
 import {arenaFor} from './map.js'
 import {Match} from './match.js'
 import {outfits,skinId,validSkin} from './crew.js'
 import {packWorld} from './items.js'
 import {TEAM,COUNT,entries,preset,duty} from './rules.js'
-import {guns,names} from './weapons.js'
+import {guns,names,weaponFor} from './weapons.js'
 const page=readFileSync(join(__dirname,'..','烬港行动4v4.html'))
 const cloud=!!process.env.RENDER
 const br=brotliCompressSync(page,{params:{[constants.BROTLI_PARAM_QUALITY]:4}}),gz=gzipSync(page)
@@ -66,7 +66,7 @@ function add(r,ws,info){
  if(pos==null)return reject(ws,'房间已满，最多 8 位玩家')
  let nick=info.nick
  while(r.seats.some(p=>p?.nick===nick))nick=(nick+1)%names.length
- const p={ws,ready:false,gun:info.gun,skin:skinId(info.skin),nick,token:randomBytes(16).toString('hex'),cmd:empty(),loaded:false}
+ const p={ws,ready:false,gun:weaponFor(r.map,info.gun),skin:skinId(info.skin),nick,token:randomBytes(16).toString('hex'),cmd:empty(),loaded:false}
  r.rematch=false;r.seats[pos]=p;ws.room=r;ws.p=p
  lobby(r)
 }
@@ -77,7 +77,7 @@ function prepare(r){
  const bag=names.map((_,i)=>i).filter(i=>!r.seats.some(q=>q?.nick===i))
  const choices=outfits(r.seats.filter(Boolean).map(q=>q.skin),COUNT-connected(r).length)
  const missing=[0,0]
- for(let i=0;i<COUNT;i++)if(!r.seats[i])r.seats[i]={skin:choices.splice(randomInt(choices.length),1)[0],nick:bag.splice(randomInt(bag.length),1)[0],gun:r.elite?missing[+(i>=TEAM)]++:preset[i]}
+ for(let i=0;i<COUNT;i++)if(!r.seats[i])r.seats[i]={skin:choices.splice(randomInt(choices.length),1)[0],nick:bag.splice(randomInt(bag.length),1)[0],gun:r.map===DUEL?7+i%TEAM:r.elite?missing[+(i>=TEAM)]++:preset[i]}
  r.phase='loading';r.deadline=performance.now()+15000;r.events=[]
  let m=r.match=new Match((type,d)=>{
  const E=r.events
@@ -102,7 +102,7 @@ function publish(r){
  let m=r.match
  let state=JSON.stringify([Math.round(m.time*1000),...m.score.map(t=>Math.round(t*1000)),...m.inZone,m.actors.map(a=>[
  pack(a.x),pack(a.y),pack(a.z),Math.round(a.yaw*1000),Math.round(a.pitch*1000),pack(a.eye),Math.ceil(a.hp),pack(a.dead),a.mag,pack(a.reload),pack(a.move),pack(a.pass),a.kills,a.deaths,Math.floor(a.occupy),a.streak,pack(a.vy),+!!r.seats[a.id].ws,pack(a.skid),a.skid>0?Math.round(a.heading*1000):0,r.seats[a.id].cmd?.ack||0,
- +a.prone|a.frag<<1|a.smoke<<2,pack(a.aim),pack(a.kick),a.nemesis,r.elite&&!r.seats[a.id].ws?duty(a,m.time):0]),r.events,m.done,packWorld(m)])
+ +a.prone|a.frag<<1|a.smoke<<2|+!!a.heavy<<3,pack(a.aim),pack(a.kick),a.nemesis,r.elite&&!r.seats[a.id].ws?duty(a,m.time):0]),r.events,m.done,packWorld(m)])
  r.events=[]
  for(let p of connected(r))if((p.loaded||m.done)&&p.ws.readyState===1&&(p.ws.bufferedAmount<16384||m.done))p.ws.send(state)
  if(m.done){
@@ -152,7 +152,10 @@ function handle(ws,o){
  const mapChange=o.k==='map'&&validMap(o.map)&&o.map!==r.map
  const botChange=o.k==='elite'&&typeof o.value==='boolean'&&o.value!==r.elite
  if(r.host===p&&(mapChange||botChange)){
-  if(mapChange)r.map=o.map
+  if(mapChange){
+   r.map=o.map
+   for(const q of connected(r))q.gun=weaponFor(r.map,q.gun)
+  }
   else r.elite=o.value
   r.rematch=false
   for(const q of connected(r))q.ready=q.again=false
@@ -169,7 +172,7 @@ function handle(ws,o){
  if(j>=0){r.rematch=false;p.ready=false;r.seats[i]=null;r.seats[j]=p;lobby(r)}
  else send(ws,{k:'note',msg:'另一队没有空位'})
  }else if(o.k==='skin'&&validSkin(o.skin)){if(p.skin!==o.skin)r.rematch=p.ready=false;p.skin=o.skin;lobby(r)}
- else if(o.k==='gun'&&Number.isInteger(o.gun)&&guns[o.gun]){if(p.gun!==o.gun)r.rematch=p.ready=false;p.gun=o.gun;lobby(r)}
+ else if(o.k==='gun'&&Number.isInteger(o.gun)&&guns[o.gun]&&weaponFor(r.map,o.gun)===o.gun){if(p.gun!==o.gun)r.rematch=p.ready=false;p.gun=o.gun;lobby(r)}
  return
  }
  if(o.k==='loaded'){
@@ -192,7 +195,7 @@ function handle(ws,o){
  }
  c.prone=!!(b&256)
  if((b&1536)&&!c.item)c.item=b&512?1:2
- c.duckTap||=!!(b&128);c.jump||=!!(b&16);c.load||=!!(b&32);c.tap||=!!(b&64)
+ c.heavy||=!!(b&2048);c.duckTap||=!!(b&128);c.jump||=!!(b&16);c.load||=!!(b&32);c.tap||=!!(b&64)
 }
 wss.on('connection',ws=>{
  ws.active=true;ws.start=performance.now();ws.count=0
@@ -240,7 +243,7 @@ setInterval(()=>{
  return c
  })
  r.match.update(1/60,null,inputs)
- for(let c of inputs)if(c){c.jump=c.load=c.tap=c.duckTap=false;c.item=0}
+ for(let c of inputs)if(c){c.heavy=c.jump=c.load=c.tap=c.duckTap=false;c.item=0}
  if(!(r.step%2)||r.match.done){r.match.remember();publish(r)}
  }
  }

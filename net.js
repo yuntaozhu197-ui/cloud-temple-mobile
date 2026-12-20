@@ -74,7 +74,7 @@ export class Net{
  a.nemesis=this.order.indexOf(v[24]);a.duty=v[25]||0
  const state=v[21]|0
  if(a!==p||respawn||this.fresh||now-(this.lastItem||-2000)>min(1100,this.ping+110)||v[20]>=this.lastItem){a.frag=(state>>1)&1;a.smoke=(state>>2)&1}
- if(a!==p){a.prone=!!(state&1);a.aim=v[22]/100;a.kick=v[23]/100}
+ if(a!==p){a.heavy=!!(state&8);a.prone=!!(state&1);a.aim=v[22]/100;a.kick=v[23]/100}
  a.hp=v[6];a.dead=v[7]/100;a.pass=v[11]/100;a.kills=v[12];a.deaths=v[13];a.occupy=v[14];a.streak=v[15];a.bot=!v[17]
  if(this.fresh||respawn){
  a.x=v[0]/100;a.z=v[2]/100;a.y=v[1]/100;a.yaw=v[3]/1000;a.pitch=v[4]/1000;a.vy=v[16]/100
@@ -130,10 +130,10 @@ export class Net{
  transmit(c,force=false){
  if(!this.running)return
  const a=this.game.me,now=performance.now()
- let mask=+c.fast|+c.low<<1|+c.aim<<2|+c.fire<<3|+c.jump<<4|+c.load<<5|+c.tap<<6|+c.duckTap<<7|+!!c.prone<<8|(c.item||0)<<9
+ let mask=+c.fast|+c.low<<1|+c.aim<<2|+c.fire<<3|+c.jump<<4|+c.load<<5|+c.tap<<6|+c.duckTap<<7|+!!c.prone<<8|(c.item||0)<<9|+!!c.heavy<<11
  let key=mask+':'+Math.round(c.x*20)+':'+Math.round(c.z*20)
  if(!force&&now-this.sent<26&&this.lastCmd===key)return
- if(this.ws.bufferedAmount>4096&&!c.item&&!c.jump&&!c.duckTap&&!c.tap&&this.sentFire===c.fire)return
+ if(this.ws.bufferedAmount>4096&&!c.heavy&&!c.item&&!c.jump&&!c.duckTap&&!c.tap&&this.sentFire===c.fire)return
  this.sentFire=c.fire
  if(c.jump)this.jumped=now
  if(c.item)this.lastItem=now

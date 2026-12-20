@@ -1,4 +1,5 @@
 import {V,sin,cos,PI,clamp,min,max,hypot} from './art.js'
+import {swing as bladeSwing} from './blades.js'
 const tau=2*PI
 const ease=t=>t*t*(3-2*t)
 const follow=(a,b,s,dt)=>a+(b-a)*(1-Math.exp(-s*dt))
@@ -106,6 +107,13 @@ export function pose(h,a,dt,t,previewSpeed){
  h.tip.rotation.y=.33*cos(t*3.1)+.37*weight*move
  h.prop.position.set(.045+.034*weight*move,.243+.021*bounce*move-.034*run-.066*duck,-.43+.037*h.flash+.038*run)
  h.prop.rotation.set(-.23*run+.35*h.flash+.052*bounce*move,-.16-.4*run+.064*weight*move,-.08*run)
+ if(h.blade){
+  const k=bladeSwing(a),stab=h.blade===10
+  h.prop.position.x=.245-(stab?.12:.52)*k
+  h.prop.position.z-=.12+(stab?.34:.15)*k
+  h.prop.rotation.set(-.83-(stab?.73:.28)*k,0,-.28+(stab?.24:1.63)*k)
+  h.torso.rotation.y+=.32*k
+ }
  if(prone>.001){
   h.torso.position.y=mix(h.torso.position.y,.295+.015*move*weight,prone)
   h.torso.position.z=.23*prone

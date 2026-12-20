@@ -2,7 +2,7 @@ import {clamp,sin,cos} from './art.js'
 const snapshot=a=>({
  id:a.id,slot:a.slot,team:a.team,skin:a.skin,faction:a.faction,weapon:a.weapon,
  x:a.x,y:a.y,z:a.z,eye:a.eye,yaw:a.yaw,pitch:a.pitch,vy:a.vy,dead:a.dead,
- skid:a.skid,prone:a.prone,deaths:a.deaths,
+ skid:a.skid,heavy:a.heavy,prone:a.prone,deaths:a.deaths,
  step:a.step,gait:a.gait||a.move,sprint:a.sprint,aim:a.aim,kick:a.kick,mag:a.mag,reload:a.reload
 })
 function blend(a,b,t){

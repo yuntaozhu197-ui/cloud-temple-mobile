@@ -1,12 +1,12 @@
 import {bindings,key,mapped} from './bindings.js'
-import {mapId,arenas} from './arenas.js'
+import {mapId,arenas,DUEL} from './arenas.js'
 import {wireLobby,nickname,closePicker,bindChoice} from './lobby.js'
 import {wardrobe} from './wardrobe.js'
 import {skinId} from './crew.js'
 import {Field} from './scene.js'
 import {clamp,max,hypot,PI} from './art.js'
 import {HUD,fmt} from './hud.js'
-import {guns} from './weapons.js'
+import {guns,weaponFor} from './weapons.js'
 import {Sound} from './audio.js'
 import {view,display,watchDisplay,localDelta,reverseTurn} from './viewport.js'
 const $=id=>document.getElementById(id),menu=$('menu'),world=$('world'),hud=$('hud'),overlay=$('overlay'),touch=$('touch'),audio=new Sound(),ui=new HUD(hud)
@@ -51,6 +51,16 @@ function reset(){
 reset()
 function save(){
  cfg.map=mapId(cfg.map);$('mapName').textContent=arenas[cfg.map].name
+ const duel=cfg.map===DUEL
+ if(!duel)cfg.lastMap=cfg.map
+ if(weaponFor(cfg.map,cfg.gun)!==cfg.gun)cfg.gun=weaponFor(cfg.map,duel?cfg.lastBlade:cfg.lastGun)
+ if(duel)cfg.lastBlade=cfg.gun
+ else cfg.lastGun=cfg.gun
+ $('duelMode').setAttribute('aria-pressed',String(duel))
+ $('controlMode').setAttribute('aria-pressed',String(!duel))
+ $('blades').hidden=!duel
+ $('w0').parentNode.hidden=duel
+ document.querySelector('#hero .summary').innerHTML=duel?'月蚀擂台 · 全队先淘汰 <strong>30</strong> 人获胜':'争夺中央据点，累计占领 <strong>45</strong> 秒获胜'
  locker.sync()
  try{localStorage.setItem('ashport-fps-2',JSON.stringify(cfg))}catch{}
  for(let k=0;k<guns.length;k++)$('w'+k).setAttribute('aria-pressed',String(k===cfg.gun))
@@ -94,6 +104,7 @@ function event(type,d){
  if(type==='puff')field.arcade.burst(d)
  if(type==='toss'&&d.a===match.me)field.toss=.42
  if(type==='damage'){
+ if(match.duel)field.clash(d)
  if(d.t===match.me)event('hurt',d.a)
  if(d.a===match.me)event('hit',d)
  return
@@ -160,14 +171,16 @@ function settings(){
  $('vol').onchange=()=>audio.tap()
 }
 function help(){
+ if(cfg.map===DUEL)return modal('help','刀战操作','<p>'+(mobile?'双侧轻击键均可按住连斩，右侧轻击键可拖动转向，点重击键使出强力一击。':key('Mouse0')+' 或 '+key('KeyF')+' 轻击，按住连斩。点按 '+key('Mouse2')+' 或 '+key('KeyQ')+' 重击。按住 '+key('ShiftLeft')+' 冲刺，按 '+key('ControlLeft')+' 滑铲。')+'</p><p>重击出手较慢，命中可一击淘汰。准星旁的弧线显示恢复进度。三棱刺只击中最近的目标，其他武器可以同时击中多人。</p>',[['知道了',closeDialog]])
  modal('help','操作说明',mobile?'<p>横屏游玩，摇杆移动，向前推到底冲刺。滑动右侧空白区域转动视角。</p><p>左右两侧都能按住开火，右侧开火键还可拖动瞄准。点准星开镜，蹲姿键切换蹲站。趴下键再按一次起身。两格道具各可用一次。冲刺时点蹲姿键滑铲，结束自动起身。</p><p>两侧小路都能通往中央据点。沿黄色标记可前往各图高处。开局后武器锁定，联机菜单不会暂停比赛。</p>':
  [['前进 / 左右 / 后退',key('KeyW')+' / '+key('KeyA')+' '+key('KeyD')+' / '+key('KeyS')],['下蹲 / 冲刺',key('ControlLeft')+' / '+key('ShiftLeft')],['趴下 / 起身',key('KeyZ')+' 切换'],['手榴弹 / 烟雾弹',key('KeyG')+' / '+key('KeyH')],['射击',key('Mouse0')+' 或 '+key('KeyF')+'，按住连射'],['开镜 / 关镜',key('Mouse2')+' 或 '+key('KeyQ')+' 切换'],['鼠标未锁定时','拖动转向，按 '+key('KeyL')+' 重试锁定'],['换弹 / 跳跃',key('KeyR')+' / '+key('Space')],['滑铲','冲刺时轻按 '+key('ControlLeft')+'，结束自动站起'],['前往高处','沿黄色标记前进'],['查看战绩','按住 '+key('Tab')],['游戏菜单 / 释放鼠标','Esc 或 '+key('KeyP')]].map(a=>'<div class="row">'+a[0]+'<b>'+a[1]+'</b></div>').join(''),[['知道了',closeDialog]])
 }
 function rules(){
+ if(cfg.map===DUEL)return modal('rules','月蚀擂台 · 刀战','<p>红蓝两队各 4 人，率先淘汰 <b>30 人</b>的队伍获胜。3 分钟到时淘汰数较多的一方获胜，同分为平局。</p><p>每人选择一件近战武器，开局后锁定。禁用枪械和投掷物，阵亡 3 秒后复活。</p>',[['知道了',closeDialog]])
  modal('rules','对局规则','<p>蓝队与红队各 4 人，争夺地图中央的唯一据点。首发武器整局锁定，复活后仍使用同一把。</p><p>只有一队在圈内时，该队立即累计占领时间。多人同时驻守不会加速。圈内无人或双方都在时，两队都停表，已累积的时间保留。</p><p>先累计 <b>45 秒</b>的队伍获胜。到 <b>3 分钟</b>时占领更久的一队获胜，时长完全相同则双方均未获胜。</p><p>阵亡后 3 秒复活，脱离伤害后会自动恢复生命。左侧蓝队，右侧红队。每次出生获得手榴弹和烟雾弹各一枚，复活时补满。连续淘汰 3、5、10 人触发徽章，阵亡后连击清零。</p>',[['知道了',closeDialog]])
 }
 function pauseBox(){
- modal('pause',net?'对局进行中':'战斗暂停','<p>剩余 '+fmt(Math.ceil(match.left))+'　·　'+match.me.name+'</p><p>'+(net?'联机时打开此菜单不会暂停对局。':mobile?'双侧均可开火，点按蹲姿键切换姿态。':'按住 '+key('ControlLeft')+' 下蹲，'+key('KeyS')+' 后退，'+key('Tab')+' 查看战绩。')+'</p>',[['继续战斗',resume],['设置',settings],['退出对局',quitGame]])
+ modal('pause',net?'对局进行中':'战斗暂停','<p>剩余 '+fmt(Math.ceil(match.left))+'　·　'+match.me.name+'</p><p>'+(net?'联机时打开此菜单不会暂停对局。':match.duel?'按住轻击连斩，点按重击蓄力挥击。':mobile?'双侧均可开火，点按蹲姿键切换姿态。':'按住 '+key('ControlLeft')+' 下蹲，'+key('KeyS')+' 后退，'+key('Tab')+' 查看战绩。')+'</p>',[['继续战斗',resume],['设置',settings],['退出对局',quitGame]])
  if(view.turn){
  let b=document.createElement('button');b.id='flipPause';b.textContent='切换横屏方向';b.onclick=flip
  $('body').appendChild(b)
@@ -187,7 +200,7 @@ function finish(){
  editor.close()
  mode='end';stop();hud.hidden=true
  let [a,b]=match.score
- modal('end',a>b+1e-7?'胜利':'失败','',net?[['再来一局',()=>rejoin('again')],['返回房间',()=>rejoin('return')],['退出房间',back]]:[['再来一局',start],['返回大厅',back]])
+ modal('end',match.duel&&a===b?'平局':a>b+1e-7?'胜利':'失败','',net?[['再来一局',()=>rejoin('again')],['返回房间',()=>rejoin('return')],['退出房间',back]]:[['再来一局',start],['返回大厅',back]])
 }
 let manualWindow=false,pendingFull=false,guarded=mobile
 $('guard').hidden=!mobile
@@ -271,6 +284,12 @@ function beginField(o){
  if(!field)field=new Field(world,event,id)
  else field.setMap(id)
  match=field.match
+ touch.classList.toggle('duel',match.duel)
+ for(const id of ['fireT','fireLeftT','aimT']){
+  const b=$(id)
+  b.dataset.original??=b.getAttribute('aria-label')
+  b.setAttribute('aria-label',match.duel?(id==='aimT'?'重击':'轻击'):b.dataset.original)
+ }
  for(let v of field.fx){field.scene.remove(v.mesh);v.mesh.userData.pool?.push(v.mesh)}
  field.fx.length=0;field.sway=0;field.active=-1;field.replay.reset();field.arcade.clear();field.toss=0
  if(o)net.prepare(o,match)
@@ -289,7 +308,7 @@ function start(){activate();beginField(null)}
 function enterGame(){
  clearTimeout(noteID);$('note').hidden=true
  audio.playing(true,true);mode='play';guardBack();touch.hidden=!mobile;cancelAnimationFrame(raf)
- if(net&&!mobile&&!isLocked)notice('单击'+key('Mouse2')+'开镜 · '+key('Mouse0')+'开火',2200)
+ if(net&&!mobile&&!isLocked)notice(match.duel?key('Mouse0')+' 轻击 · '+key('Mouse2')+' 重击':'单击'+key('Mouse2')+'开镜 · '+key('Mouse0')+'开火',2200)
  stamp=performance.now();raf=requestAnimationFrame(tick)
 }
 wireLobby({cfg,locker,save,modal,notice,connect:n=>net=n,back,prepare:beginField,live:enterGame,activate})
@@ -309,7 +328,7 @@ function tick(now){
  const sub=Math.ceil(dt*70)
  for(let i=0;i<sub;i++)match.update(dt/sub,c)
  }
- c.item=0;c.jump=c.tap=c.load=c.duckTap=false
+ c.item=0;c.heavy=c.jump=c.tap=c.load=c.duckTap=false
  syncKit()
  const p=match.me
  let step=Math.floor(p.step/PI)
@@ -389,6 +408,7 @@ function releaseKey(action){
 addEventListener('keyup',e=>releaseKey(mapped(e.code)))
 function toggleAim(){
  if(!match?.me||match.me.dead)return
+ if(match.duel){c.heavy=true;return}
  c.aim=!c.aim
  $('aimT').setAttribute('aria-pressed',String(c.aim))
 }

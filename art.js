@@ -120,7 +120,7 @@ export function sky(scene,theme){
  float c=n(uv)*.45+n(uv*2.12)*.24+n(uv*4.73)*.14+n(uv*9.1)*.09+n(uv*17.)*.05+n(uv*34.)*.03;
  vec3 col=mix(haze,zenith,pow(h,.53));
  col=mix(col,mix(haze*1.2,zenith*.7,smoothstep(.38,.78,c)),smoothstep(.31,.6,c)*smoothstep(.055,.27,h));
- col+=vec3(1.,.61,.27)*(pow(sun,6.)*.39+pow(sun,48.)*.55+pow(sun,620.)*1.6+pow(sun,3400.)*4.);
+ col+=${theme.duel?'0.0':'1.0'}*vec3(1.,.61,.27)*(pow(sun,6.)*.39+pow(sun,48.)*.55+pow(sun,620.)*1.6+pow(sun,3400.)*4.);
  gl_FragColor=vec4(col,1.);
  #include <colorspace_fragment>
  }`}))

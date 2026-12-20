@@ -113,9 +113,10 @@ for(const team of [0,1]){
   verifyStopped(game)
 }
 console.log('PASS: map, 4v4, single point, instant/contested/empty time, 45 s for both teams, 180 s cutoff')
-assert.equal(guns.length,7)
-assert.deepEqual(new Set(guns.map(gun=>gun.label)),new Set(['突击步枪','狙击枪','射手步枪','冲锋枪','轻机枪','火箭筒','霰弹枪']))
-for(const [index,weapon] of guns.entries()){
+const ranged=guns.filter(w=>!w.melee)
+assert.equal(ranged.length,7)
+assert.deepEqual(new Set(ranged.map(gun=>gun.label)),new Set(['突击步枪','狙击枪','射手步枪','冲锋枪','轻机枪','火箭筒','霰弹枪']))
+for(const [index,weapon] of ranged.entries()){
   const game=setup(index)
   assert.notEqual(typeof game.switchGun,'function')
   const a=game.me
@@ -139,7 +140,7 @@ for(const [index,weapon] of guns.entries()){
   assert.equal(a.weapon,index)
   assert.equal(a.mag,weapon.cap)
 }
-console.log('PASS: crouch, selection, shot, reload, respawn and locked loadout:',guns.map(w=>w.label).join(' / '))
+console.log('PASS: crouch, selection, shot, reload, respawn and locked loadout:',ranged.map(w=>w.label).join(' / '))
 for(let level=0;level<3;level++){
   const game=setup(level,true,level)
   const weapons=game.actors.map(a=>a.weapon)
@@ -563,3 +564,55 @@ for(let id=0;id<5;id++)for(let i of [1,5]){
  assert(depth===-4&&a.y===0&&Math.hypot(a.x,a.z)<zonesize,'bot tunnel flank '+[id,i,a.x,a.y,a.z])
 }
 console.log('PASS wing flank through both tunnels to every capture zone')
+{
+ const arena=api.exports.arenaFor(5)
+ const duel=id=>{
+  const g=new Match(()=>{},arena)
+  g.start(id,1);g.bot=()=>{}
+  assert(g.actors.every(a=>a.weapon>=7&&!a.frag&&!a.smoke&&!a.mag))
+  Object.assign(g.me,{x:0,z:0,cool:0,pass:0})
+  Object.assign(g.actors[4],{x:0,z:-2,pass:0})
+  return g
+ }
+ assert.equal(duel(2).me.weapon,7)
+ assert.equal(setup(7).me.weapon,0)
+ for(let id=7;id<=10;id++){
+  const g=duel(id),a=g.me,b=g.actors[4],w=guns[id]
+  Object.assign(g.actors[5],{x:.32,z:-2.32,pass:0})
+  Object.assign(g.actors[6],{x:0,z:1,pass:0})
+  Object.assign(g.actors[7],{x:0,z:-4.4,pass:0})
+  Object.assign(g.actors[1],{x:0,z:-1,pass:0})
+  advance(g,1,{...idle,fire:true,load:true,item:1,aim:true})
+  assert.equal(b.hp,100)
+  advance(g,Math.ceil(w.gap*hz))
+  assert.equal(b.hp,100-w.dmg)
+  assert.equal(g.actors[5].hp,id===10?100:100-w.dmg)
+  for(let i of [1,6,7])assert.equal(g.actors[i].hp,100)
+  assert(!a.aim&&!a.reload&&!g.items.length)
+  b.hp=100
+  advance(g,1,{...idle,heavy:true})
+  advance(g,hz)
+  assert(b.dead&&g.score[0]===(id===10?1:2))
+  g.spawn(a);assert(a.weapon===id&&!a.frag&&!a.smoke)
+ }
+ const block=duel(8)
+ Object.assign(block.me,{x:6.38,z:5.1})
+ Object.assign(block.actors[4],{x:6.38,z:2.1})
+ advance(block,1,{...idle,heavy:true});advance(block,60)
+ assert.equal(block.actors[4].hp,100)
+ const dodge=duel(7)
+ advance(dodge,1,{...idle,heavy:true});dodge.actors[4].z=-5;advance(dodge,hz)
+ assert.equal(dodge.actors[4].hp,100)
+ const end=duel(8);end.score[0]=29
+ advance(end,1,{...idle,heavy:true});advance(end,hz)
+ assert(end.done&&end.score[0]===30)
+ const timer=duel(10);advance(timer,hz*180)
+ assert(timer.done&&timer.left===0&&timer.score[0]===0)
+ for(let level of [0,1,2,3]){
+  const g=new Match(()=>{},arena);g.start(7,level)
+  while(!g.done)g.update(1/60,null,Array(8).fill(null))
+  assert(Math.max(...g.score)===30&&g.actors.every(a=>!a.frag&&!a.smoke))
+  console.log('PASS melee bots',level,g.score,g.time)
+ }
+ console.log('PASS melee damage, range, arc, wind-up, cover, locked weapons and scoring')
+}

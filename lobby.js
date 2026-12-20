@@ -1,4 +1,4 @@
-import {arenas,mapId} from './arenas.js'
+import {arenas,mapId,DUEL} from './arenas.js'
 import {TEAM,sides} from './rules.js'
 import qr from 'qrcode-generator'
 import {tile} from './wardrobe.js'
@@ -31,16 +31,18 @@ export function bindChoice(cfg,save,key,changed){
   $('pickClose').onclick=closePicker
   p.onclick=e=>{if(e.target===p)closePicker()}
   grid.className=personal?'nameGrid':'weapons'
+  if(!personal&&cfg.map===DUEL)grid.classList.add('blades')
   p.hidden=false
   let page=Math.floor(cfg[key]/12),total=Math.ceil(list.length/12)
   const show=()=>{
    $('pages').textContent=(page+1)+'  /  '+total
    grid.replaceChildren()
    for(let i=12*page;i<Math.min(list.length,12*page+12);i++){
+    if(!personal&&!!guns[i].melee!==(cfg.map===DUEL))continue
     const el=document.createElement('button')
     el.setAttribute('aria-pressed',String(i===cfg[key]))
     if(personal)el.textContent=list[i]
-    else el.innerHTML=$('w'+i).innerHTML
+    else{el.innerHTML=$('w'+i).innerHTML;el.style.cssText=$('w'+i).style.cssText}
     el.onclick=()=>{
      cfg[key]=i
      const label=$(id)?.querySelector('b')
@@ -70,9 +72,9 @@ function pickMap(target,id,select){
  for(const [i,t] of arenas.entries()){
   const card=document.createElement('button')
   card.setAttribute('aria-pressed',String(i===id))
-  card.innerHTML='<i>0'+(i+1)+'</i><b>'+t.name+'</b><small>'+t.tag+'</small>'
+  card.innerHTML='<i>'+(t.duel?'刀战':'0'+(i+1))+'</i><b>'+t.name+'</b><small>'+t.tag+'</small>'
   card.style.backgroundImage='linear-gradient(0deg,#04101c 1%,#071525cc 16%,transparent 52%,#04122042),url("'+$('mapsAtlas').src+'")'
-  card.style.backgroundPosition='center,'+(i*25)+'% center'
+  card.style.backgroundPosition='center,'+(i*20)+'% center'
   card.onclick=()=>{closePicker();select(i)}
   grid.append(card)
  }
@@ -85,6 +87,8 @@ export function wireLobby({cfg,locker,save,modal,notice,connect,back,prepare,liv
  const incoming=location.hash.match(/^#online-(\d)(?:-(\d))?$/)
  if(incoming){cfg.skin=skinId(+incoming[1]);cfg.map=mapId(+incoming[2]);save()}
  const setMap=id=>{cfg.map=id;save()}
+ $('duelMode').onclick=()=>setMap(DUEL)
+ $('controlMode').onclick=()=>setMap(cfg.lastMap||0)
  $('chooseMap').onclick=()=>pickMap('chooseMap',cfg.map,setMap)
  const appearance=(skin=cfg.skin)=>'<div class="loadout"><span>角色</span><button class="editLook" aria-label="更换角色">'+tile(skin)+'<b>'+crew[skinId(skin)].name+'</b>更换<svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button></div>'
  const weapon=()=>choice('本局武器','weapon',titles[cfg.gun])
@@ -103,7 +107,7 @@ export function wireLobby({cfg,locker,save,modal,notice,connect,back,prepare,liv
  bindChoice(cfg,save,'nick')
  bindChoice(cfg,save,'gun')
  $('entryMap').onclick=()=>pickMap('entryMap',cfg.map,id=>{
-  setMap(id);$('entryMap').textContent='建房地图 · '+arenas[id].name+' ›'
+  setMap(id);$('weapon').querySelector('b').textContent=titles[cfg.gun];$('entryMap').textContent='建房地图 · '+arenas[id].name+' ›'
  })
  $('code').onkeydown=e=>{if(e.key==='Enter')join(true)}
  }
@@ -135,6 +139,10 @@ export function wireLobby({cfg,locker,save,modal,notice,connect,back,prepare,liv
  if($('alt'))$('alt').onclick=()=>{chosen=(chosen+1)%localLinks.length;invite(code)}
  }
  function room(o){
+ if(cfg.map!==o.map||cfg.gun!==o.slots[o.me].gun){
+  closePicker();cfg.map=o.map;cfg.gun=o.slots[o.me].gun
+  client.profile.map=o.map;client.profile.gun=cfg.gun;save()
+ }
  const host=o.me===o.host,ready=o.slots[o.me].ready
  const waiting=o.slots.filter((s,i)=>s&&i!==o.host&&!s.ready).length
  const panels=sides.map((name,team)=>{

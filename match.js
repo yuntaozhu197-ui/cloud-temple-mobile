@@ -1,10 +1,11 @@
 import {V,PI,cos,sin,clamp,abs,min,max,hypot,sqrt} from './art.js'
 import {skinId,outfits} from './crew.js'
-import {TEAM,COUNT,LIMIT,GOAL,preset} from './rules.js'
+import {duelBot,strike,resolveStrike} from './duel.js'
+import {TEAM,COUNT,LIMIT,GOAL,DUEL_GOAL,preset} from './rules.js'
 import {release,advanceItems,obscured} from './items.js'
 import {moveBot,teamOrders} from './squad.js'
 export {GOAL,LIMIT} from './rules.js'
-import {guns,names,lineup} from './weapons.js'
+import {guns,names,lineup,weaponFor} from './weapons.js'
 import {arenaFor,zonesize,trace,halfWidth,halfDepth} from './map.js'
 import {below,opening,liftHeight} from './passages.js'
 const rd=Math.random
@@ -89,11 +90,12 @@ export function canSee(a,b,clouds=[]){
 }
 export class Match{
  constructor(event=()=>{},arena=arenaFor()){
+ this.duel=!!arena.theme.duel
  this.nav=arena.nav??=navData(arena);this.event=event
  // Cache static layout and navigation, never the moving geometry of another room.
  this.platforms=arena.lifts.map(({x,z,top,dx,dz})=>({x,z,top,dx,dz,l:x-1.5,r:x+1.5,f:z-1.5,b:z+1.5,w:3,d:3,y:0,h:0,step:true}))
  const walls=[...arena.walls,...this.platforms]
- walls.ramps=arena.ramps
+ if(!this.duel)walls.ramps=arena.ramps
  this.arena={...arena,walls,sectors:new Map()}
  }
  syncLifts(time){
@@ -121,7 +123,7 @@ export class Match{
  let list=lineup(nick)
  this.actors=list.map((n,id)=>{
  let slot=roster?.[id]
- return {arena:this.arena,name:names[slot?.nick??n],id,slot:id,skin:skinId(slot?.skin??(id?others[id-1]:skin)),team:+(id>=TEAM),faction:+(id>=TEAM),nemesis:-1,kills:0,deaths:0,occupy:0,streak:0,weapon:slot?.gun??(id?(difficulty===3&&id===5?3:preset[id]):weapon)}
+ return {arena:this.arena,name:names[slot?.nick??n],id,slot:id,skin:skinId(slot?.skin??(id?others[id-1]:skin)),team:+(id>=TEAM),faction:+(id>=TEAM),nemesis:-1,kills:0,deaths:0,occupy:0,streak:0,weapon:weaponFor(this.arena.id,slot?.gun??(id?(this.duel?7+id%TEAM:difficulty===3&&id===5?3:preset[id]):weapon))}
  })
  this.me=this.actors[0];this.actors.forEach(a=>this.spawn(a));this.syncLifts(0)
  this.point=this.arena.point;this.owner=-1;this.inZone=[0,0];this.contested=false
@@ -143,6 +145,7 @@ export class Match{
  last:0,yaw:a.team?PI:0,pitch:0,move:0,gait:0,cool:.29,mag:guns[a.weapon].cap,reload:0,aim:0,kick:0,sprint:false,skid:0,skidCD:0,heading:0,wasLow:false,
  prone:false,standLock:false,frag:1,smoke:1,throwCD:0,
  smokingUntil:0,rotated:false,lastContact:-100,role:'',route:null,hold:0,sense:.2,attack:null,delay:.36,way:[],wait:0,phase:rd()*6,stuck:0,step:0,strafe:rd()>.5?1:-1})
+ if(this.duel)Object.assign(a,{x:[-2.1,2.1,-6,6][j]*side,z:14.8*side,frag:0,smoke:0,heavy:false,wind:0,pass:1.3})
  this.event('spawn',a)
  }
  load(a=this.me){
@@ -157,7 +160,7 @@ export class Match{
   if(this.past.length>11)this.past.shift()
  }
  shoot(a,target=null,visualOnly=false,seen=null){
- if(a.cool>0||a.reload>0||a.dead)return
+ if(this.duel||a.cool>0||a.reload>0||a.dead)return
  if(a.mag<=0){this.load(a);return}
  let w=guns[a.weapon]
  a.mag--;a.cool+=w.gap;a.pass=0
@@ -203,6 +206,7 @@ export class Match{
  if(t.dead||dmg<=0)return
  t.hp=max(0,t.hp-dmg);t.last=0
  if(!t.hp){
+ if(this.duel)this.score[a.team]++
  t.dead=3;t.deaths++;a.kills++;if(!a.dead)a.streak++;t.streak=0;t.move=0;t.reload=0
  const revenge=a.nemesis===t.id
  if(revenge)a.nemesis=-1
@@ -214,10 +218,10 @@ export class Match{
  }
  human(a,c,dt,visualOnly=false){
  let vel=hypot(c.x,c.z),dr=max(1,vel)
- a.kick*=Math.exp(-dt*16)
+ if(!this.duel)a.kick*=Math.exp(-dt*16)
  if(!c.low&&!a.skid)a.standLock=false
  a.prone=!!c.prone&&!a.skid&&a.vy===0&&!c.jump
- let zoom=!!c.aim&&!a.reload
+ let zoom=!this.duel&&!!c.aim&&!a.reload
  a.aim+=(Number(zoom)-a.aim)*(1-Math.exp(-dt*22))
  const forward=c.z>.15&&c.fast&&!c.fire&&!zoom&&!a.reload&&!a.prone
  const press=(c.duckTap||c.low)&&!a.wasLow&&!a.standLock
@@ -237,7 +241,7 @@ export class Match{
   speed=3.15+8.9*a.skid/.68
   xx=sin(a.heading)*speed;zz=-cos(a.heading)*speed;vel=1
  }
- if(c.item&&!a.skid)release(this,a,c.item===1?'frag':'smoke',null,visualOnly)
+ if(!this.duel&&c.item&&!a.skid)release(this,a,c.item===1?'frag':'smoke',null,visualOnly)
  const x=a.x,z=a.z
  slide(a,xx*dt,zz*dt)
  const travel=hypot(x-a.x,z-a.z)/max(dt,.00001)
@@ -245,14 +249,24 @@ export class Match{
  vertical(a,dt,c.jump&&!a.skid&&!a.prone)
  a.eye+=((a.skid?.73:a.prone?.48:low?.91:1.59)-a.eye)*(1-Math.exp(-19*dt))
  a.move+=(min(1,vel)*speed/5.3-a.move)*(1-Math.exp(-dt*14))
+ if(this.duel){
+  if(c.fire||c.tap||c.heavy)strike(this,a,!!c.heavy,visualOnly)
+  return
+ }
  if(c.load)this.load(a)
  if((c.fire||c.tap)&&a.throwCD<=0)this.shoot(a,null,visualOnly,c.view)
  if(!a.mag&&a.cool<=0)this.load(a)
  }
- bot(a,dt){moveBot(this,a,dt,plan,slide,vertical,canSee)}
+ bot(a,dt){if(this.duel)return duelBot(this,a,dt,plan,slide,vertical,canSee)
+ moveBot(this,a,dt,plan,slide,vertical,canSee)}
  adjust(a,x,z){slide(a,x,z)}
  progress(a,dt){
  a.throwCD=max(0,a.throwCD-dt);a.cool=max(-dt*.7,a.cool-dt);a.last+=dt;a.pass=max(0,a.pass-dt)
+ if(this.duel&&a.kick>0){
+  const was=a.wind
+  a.kick=max(0,a.cool/a.duration);a.wind=max(0,was-dt)
+  if(was>0&&!a.wind&&!a.predicted)resolveStrike(this,a,trace)
+ }
  if(a.last>4.3)a.hp=min(100,a.hp+dt*19)
  if(a.reload>0){a.reload=max(0,a.reload-dt);if(a.reload===0){a.mag=guns[a.weapon].cap;this.event('ready',a)}}
  }
@@ -260,14 +274,20 @@ export class Match{
  if(this.done)return
  dt=min(dt,LIMIT-this.time)
  this.syncLifts(this.time+dt)
- if(this.time>=this.nextOrders){teamOrders(this,inputs);this.nextOrders=this.time+(this.level===3?.32:.65)}
+ if(!this.duel&&this.time>=this.nextOrders){teamOrders(this,inputs);this.nextOrders=this.time+(this.level===3?.32:.65)}
  for(let a of this.actors){
  if(a.dead){a.dead=max(0,a.dead-dt);if(a.dead<1e-8){this.spawn(a)}continue}
  this.progress(a,dt)
+ if(this.duel&&this.score[a.team]>=DUEL_GOAL)break
  let cmd=inputs?inputs[a.id]:a===this.me?c:null
  if(cmd)this.human(a,cmd,dt)
  else this.bot(a,dt)
  a.step+=dt*10*(cmd?a.gait:a.move)
+ }
+ if(this.duel){
+  this.time=min(LIMIT,this.time+dt);this.left=LIMIT-this.time
+  if(this.left<1e-8||max(...this.score)>=DUEL_GOAL){this.done=true;this.event('gameover')}
+  return
  }
  advanceItems(this,dt)
  let counts=this.inZone=[0,0]

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {moonCourt} from './court.js'
 import {V,clamp,PI,sin,cos,abs,max,min,R,rand,pick,cyl,orb,Batch,plume,paint} from './art.js'
 import {arenas,mapId} from './arenas.js'
 import {district} from './district.js'
@@ -13,7 +14,7 @@ export const zonesize=8.8
 export function layout(id){
  id=mapId(id)
  const theme=arenas[id]
- return {id,theme,...routesFor(id),walls:[],stairs:[],fires:[],sectors:new Map(),point:{...points[0],name:theme.point}}
+ return {id,theme,...(theme.duel?{tunnels:[],ramps:[],lifts:[]}:routesFor(id)),walls:[],stairs:[],fires:[],sectors:new Map(),point:{...points[0],name:theme.point}}
 }
 const cached=[layout(0)]
 export const {walls,stairs,fires}=cached[0]
@@ -60,6 +61,11 @@ export function buildMap(scene,m={},arena=cached[0]){
  ;(faraway?F:B)(flat,col,(x1+x2)/2,(y1+y2)/2,(z1+z2)/2,w,w,Math.hypot(dx,dy,dz),-Math.atan2(dy,Math.hypot(dx,dz)),Math.atan2(dx,dz))
  }
  const shade=(x,z,w,d,y=.023)=>B(ao,0x96989a,x,y,z,w,d,1,-PI/2,0,0,plane)
+ if(theme.duel){
+  const animate=moonCourt({scene,m,B,F,block,bar,tube,shade})
+  if(scene){far.finish(scene,false);b.finish(scene)}
+  return animate
+ }
  const blast=scene&&!id&&new T.MeshBasicMaterial({map:paint(512,512,(g,w)=>{
  let radial=g.createRadialGradient(256,256,20,256,256,245)
  radial.addColorStop(0,'#100f0dfc');radial.addColorStop(.27,'#171518c4');radial.addColorStop(.56,'#241f1e65');radial.addColorStop(1,'#1a171500');g.fillStyle=radial;g.fillRect(0,0,w,w)

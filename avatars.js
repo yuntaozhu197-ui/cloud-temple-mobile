@@ -16,7 +16,7 @@ for(let j=0;j<10;j++){
 const [lightning,star]=[bolt,spark].map(shape=>new T.ExtrudeGeometry(shape,{depth:.08,bevelEnabled:true,bevelSegments:2,bevelSize:.022,bevelThickness:.02}))
 let shade
 const signs=[-1,1]
-export function avatar(skin,faction,preview=false){
+export function avatar(skin,faction,preview=false,unarmed=false){
  const {fur,light,coat,trim}=crew[skin]
  const cat=skin===0,bun=skin===1,avi=skin===2,wolf=skin===3,dino=skin===4,panda=skin===5
  const team=faction?0xf24042:0x148afb,deep=faction?0x942638:0x13428c
@@ -409,7 +409,7 @@ export function avatar(skin,faction,preview=false){
   if(elbow){finish(node(elbow,0,.192,-.009))}else finish(arm)
  }
  const prop=node(torso,.076,.275,-.448)
- if(!preview){
+ if(!preview&&!unarmed){
   patch(ink,0,0,0,.169,.169,.609);patch(team,0,.034,-.014,.181,.085,.417)
   put(cyl(12),0x454865,rubber,0,0,-.376,.109,.177,.112,PI/2)
   put(cyl(12),gold,brass,0,0,-.462,.097,.028,.097,PI/2)

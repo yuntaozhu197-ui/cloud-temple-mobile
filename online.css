@@ -232,3 +232,31 @@
  #hero .weapons button span,#pickGrid.weapons button span{font-size:clamp(11px,1.86vw,14px);letter-spacing:0}
  #hero .weapons button:last-child em{display:block;font-size:10px}
 }
+#hero .eyebrow{gap:.55em;white-space:nowrap}
+.eyebrow button{padding:.45em .83em;font-size:.9em;font-weight:800;letter-spacing:.05em;background:#0d192aea;border:1px solid #869ab1a6;color:#e9f6ff}
+.eyebrow button[aria-pressed=true]{color:#151823;background:var(--gold);border-color:var(--gold)}
+.eyebrow button:hover{border-color:var(--gold)}
+#hero .weapons[hidden]{display:none}
+#hero .weapons.blades,#pickGrid.weapons.blades{grid-template-columns:repeat(2,minmax(0,1fr))}
+#hero .weapons.blades button,#pickGrid.weapons.blades button{grid-column:span 1;flex-direction:column;gap:2%;padding:0 4%;background:linear-gradient(117deg,#171732f2,#111729ea)}
+#hero .weapons.blades button[aria-pressed=true],#pickGrid.weapons.blades button[aria-pressed=true]{background:linear-gradient(115deg,#32305ae8,#222540ed)}
+.weapons.blades button .profile{width:76%;height:51%;color:var(--shine);filter:drop-shadow(0 0 5px color-mix(in srgb,var(--shine) 38%,transparent))}
+.weapons.blades button span,#hero .weapons.blades button:last-child span{width:auto;flex-direction:row;justify-content:center;gap:.66em;align-items:baseline}
+#hero .weapons.blades button em,#pickGrid.weapons.blades button em{display:block;color:#b7c8e5;font-size:.73em}
+#pickGrid.mapGrid{grid-template-columns:repeat(6,minmax(0,1fr))}
+.mapGrid button{background-size:100% 100%,600% 100%}
+.mapGrid button:last-child i{color:#70ffff}
+.mapGrid b{font-size:clamp(12px,1.58vw,21px)}
+.mapGrid small{font-size:clamp(9px,.92vw,12px)}
+#touch.duel .kit,#touch.duel #loadT,#touch.duel .shoot svg,#touch.duel #aimT svg{display:none}
+#touch.duel .shoot:after,#touch.duel #aimT:after{content:"轻击";font-size:clamp(13px,2.3vmin,22px);font-weight:900;color:white}
+#touch.duel #aimT:after{content:"重击";color:#ffdf88}
+#touch.duel #aimT{background:#8e4d2faa;border-color:#ffc15c}
+@media(max-height:540px),(max-width:780px){
+ #hero .eyebrow b{display:none}
+ #hero .eyebrow button{font-size:12px;padding:.43em .52em}
+ #hero .eyebrow{gap:5px}
+ .mapGrid small{display:none}
+ #pickGrid.weapons.blades button:last-child span{flex-direction:row;gap:.4em}
+}
+@media(max-width:650px){#hero .weapons.blades button em,#pickGrid.weapons.blades button em{display:none}}

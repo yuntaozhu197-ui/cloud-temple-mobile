@@ -1,10 +1,14 @@
 <!DOCTYPE html>
 <html lang="zh-CN" data-type="software"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="screen-orientation" content="landscape"><meta name="x5-orientation" content="landscape"><meta name="x5-fullscreen" content="true"><meta name="full-screen" content="yes">
-<title>烬港行动 · 4V4 第一人称占点团竞</title><meta name="page-type" content="software"><meta name="site-kind" content="gaming"><meta name="description" content="在旧港工业区进行 4 对 4 单据点团竞，和队友一起累计占领 45 秒。"><meta property="og:title" content="烬港行动"><meta property="og:description" content="4 对 4 第一人称占点团竞"><meta name="theme-color" content="#0a1117"><style>/*STYLE*/</style>
+<title>烬港行动 · 4V4 第一人称占点团竞与刀战</title><meta name="page-type" content="software"><meta name="site-kind" content="gaming"><meta name="description" content="4 对 4 第一人称团队竞技，选择占点团竞或月蚀擂台专属刀战。"><meta property="og:title" content="烬港行动"><meta property="og:description" content="4 对 4 第一人称占点团竞与刀战"><meta name="theme-color" content="#0a1117"><style>/*STYLE*/</style>
 </head>
 <body>
 <svg style="position:absolute;width:0;height:0" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+<symbol id="lightsaber" viewBox="0 0 230 66"><path fill="currentColor" d="M8 26H42L54 19H63V26H215L226 33L215 40H63V48H54L42 40H8ZM15 29V37H19V29ZM28 29V37H32V29Z"/><path fill="white" d="M65 31H211L218 33L211 35H65Z"/></symbol>
+<symbol id="reaper" viewBox="0 0 230 66"><path fill="currentColor" d="M6 42L173 13L174 6L183 5L186 11L202 8L197 15L211 22Q178 58 117 62Q156 51 177 26L167 23L6 50Z"/><path fill="white" d="M129 60Q171 50 190 25L181 21L203 19Q178 51 129 60Z"/></symbol>
+<symbol id="kukri" viewBox="0 0 230 66"><path fill="currentColor" d="M10 27H66L75 15L80 25Q110 25 152 12Q184 5 223 24Q187 54 150 47Q108 35 81 39L77 51H68L62 41H9Z"/><path fill="white" d="M88 33Q104 29 154 38Q185 42 221 24Q190 54 150 47Q99 36 88 37Z"/></symbol>
+<symbol id="stiletto" viewBox="0 0 230 66"><path fill="currentColor" d="M8 24H16L20 28H63L67 16H77L82 26L226 33L82 41L77 50H67L63 39H20L16 43H8Z"/><path fill="white" d="M84 31L220 33L84 36Z"/></symbol>
 <symbol id="rifle" viewBox="0 0 230 66"><g fill="currentColor"><path d="M4 27L9 23H42L45 19H76V15H86V19H126L131 17H165V20H177V16L181 12H184V25H212V22H226V32H212V30H183L180 36H133L128 41H119L108 37H94L85 42H77L70 38H60L46 35L30 44L10 52H4Z"/><path d="M66 35L61 56L66 58H79L78 54L81 42L90 39M104 37Q107 54 118 64L137 59Q126 48 124 35M63 21L62 11L67 8H76L82 14L80 21M105 20L108 13H131L135 19M97 14V6H106V3H130V6H140V15H129V12H109V14"/><path d="M78 40Q94 53 103 36" stroke="currentColor" stroke-width="3" fill="none"/></g><g fill="#172129"><path d="M15 29H47L34 32L16 34M134 25H141V28H134ZM144 25H151V28H144ZM154 25H161V28H154ZM164 25H171V28H164ZM74 23H101V26H74ZM53 26H57V30H53Z"/><path d="M113 40L122 59M118 40L128 57M21 37L19 42L35 36" stroke="#172129" stroke-width="1.8"/></g></symbol>
 <symbol id="smg" viewBox="0 0 230 66"><g fill="currentColor"><path d="M25 21H70V18H84V14H94V19H151L158 16H167L170 23H182V26H203V23H212V36H202V33H181V37H168L161 41H150L147 36H92L85 40H68V32H54L34 46H26Z"/><path d="M81 35L75 57L90 58L95 39M119 33L125 63L139 62L134 32M100 20V13L105 7H120L123 13V20M132 18L135 13H142V19M155 20L161 10H166V17M67 28L32 42V47L67 34Z"/><path d="M90 37Q109 55 116 34" stroke="currentColor" stroke-width="3" fill="none"/></g><path fill="#172129" d="M32 26H65V30H49L32 38ZM103 23H131V27H103ZM139 24H145V30H139ZM148 24H154V30H148ZM157 24H164V40H157ZM107 16V11H116V16Z"/></symbol>
 <symbol id="marksman" viewBox="0 0 230 66"><g fill="currentColor"><path d="M4 24H10L13 20H49L53 26H65L71 21H89V18H117V20H156L163 23H178V26H209V23H226V33H209V30H178V36H126L117 40H99L84 37H72L59 39H41L17 49H4Z"/><path d="M60 34L55 56L68 58L75 36H93L94 56H113L111 36H101V12H108V22H78V12H87V22H70V16L76 15V19H62V15H67V22H60V29ZM69 5H88V7H101V3H109L112 8L126 5H134V16H126L111 13H89V15H69Z"/><path d="M71 40Q82 50 95 39" stroke="currentColor" fill="none" stroke-width="3"/></g><path fill="#172129" d="M13 30H52L41 35L15 41ZM71 26H97V29H71ZM119 25H132V29H119ZM136 25H149V29H136ZM153 25H166V29H153ZM99 43H101V54H99ZM105 43H107V54H105Z"/></symbol>
@@ -49,7 +53,7 @@
 <button class="ico" id="settings" title="游戏设置" aria-label="游戏设置"><svg><use href="#cog"/></svg></button></div>
 </header>
 <section id="hero" data-enter>
-<div class="eyebrow"><b>4V4</b><span></span>占点团竞</div>
+<div class="eyebrow"><b>4V4</b><button id="controlMode">占点团竞</button><button id="duelMode">刀战模式</button></div>
 <h1>烬港行动</h1>
 <div class="summary">争夺中央据点，累计占领 <strong>45</strong> 秒获胜</div>
 <div class="equip"><span>选择武器</span><i></i><span class="locked"><svg><use href="#lockIcon"/></svg>开局后锁定</span></div>
@@ -61,6 +65,12 @@
 <button id="w4" aria-pressed="false"><svg class="profile"><use href="#heavy"/></svg><span>轻机枪<em>LM-5</em></span></button>
 <button id="w5" aria-pressed="false"><svg class="profile"><use href="#comet"/></svg><span>火箭筒<em>单发</em></span></button>
 <button id="w6" aria-pressed="false"><svg class="profile"><use href="#flare"/></svg><span>霰弹枪<em>绯焰 · 近战</em></span></button>
+</div>
+<div id="blades" class="weapons blades" role="group" aria-label="刀战武器" hidden>
+<button id="w7" style="--shine:#56f5ff"><svg class="profile"><use href="#lightsaber"/></svg><span>激光剑<em>均衡连斩</em></span></button>
+<button id="w8" style="--shine:#c496ff"><svg class="profile"><use href="#reaper"/></svg><span>死神镰刀<em>大范围横扫</em></span></button>
+<button id="w9" style="--shine:#ffa643"><svg class="profile"><use href="#kukri"/></svg><span>尼泊尔军刀<em>贴身快斩</em></span></button>
+<button id="w10" style="--shine:#72ffb0"><svg class="profile"><use href="#stiletto"/></svg><span>三棱刺<em>直线突刺</em></span></button>
 </div>
 <div class="deploy"><button class="primary" id="start">单人开战<svg><use href="#arrow"/></svg></button><button id="online"><svg><use href="#team"/></svg>联机组队</button></div>
 </section>
