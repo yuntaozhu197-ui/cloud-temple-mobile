@@ -11,11 +11,14 @@ export const guns=[
  {name:'VX-9',label:'冲锋枪',cap:36,dmg:22,gap:.073,spread:.014,reload:1.47,kick:.0068,range:13,zoom:51,speed:1.065},
  {name:'LM-5',label:'轻机枪',cap:72,dmg:28,gap:.094,spread:.018,reload:3.34,kick:.015,range:29,zoom:48,speed:.87},
  {name:'彗星 · 1发',label:'火箭筒',cap:1,gap:.36,reload:2.85,kick:.044,zoom:55,speed:.88,comet:true},
- {name:'绯焰',label:'霰弹枪',cap:6,dmg:34,gap:.62,spread:.215,reload:1.85,kick:.055,range:8,limit:14,zoom:55,speed:.97,scatter:true},
+ {name:'绯焰',label:'霰弹枪',cap:8,dmg:42,gap:.49,spread:.215,reload:1.62,kick:.048,range:9.5,limit:16,zoom:55,speed:.97,scatter:true},
  blade('激光剑','迅光',52,105,2.95,52,.43,1.12,0x42f5ff),
  blade('死神镰刀','横扫',74,128,3.55,79,.79,1,0xc18aff),
  blade('尼泊尔军刀','疾斩',57,110,2.47,62,.35,1.18,0xff9d3c),
- blade('三棱刺','突刺',41,101,3.12,23,.27,1.22,0x5bffad)]
+ blade('三棱刺','突刺',41,101,3.12,23,.27,1.22,0x5bffad),
+ {name:'壁垒',label:'护盾',cap:240,dmg:62,gap:.64,spread:0,reload:3.2,kick:0,range:2.6,zoom:70,speed:.95,shield:true},
+ {name:'极光',label:'激光枪',cap:48,dmg:17,gap:.08,spread:0,reload:2.05,kick:.0005,range:36,zoom:45,speed:1,laser:true}]
+export const guarding=a=>guns[a.weapon]?.shield&&a.aim>.6&&!a.reload&&a.mag>0&&a.kick<.1&&!a.dead
 export const names=[
  '挽弓射天狼','孤影踏山河','败者食尘','深渊凝视者','零度禁区','我方打野在挂机','一枪一个小朋友','你过来啊','北饮狂刀','老默想吃鱼了',
  '长风渡关山','提灯照雪夜','一剑听潮','踏月不留痕','醉里挑灯','白衣过江','山河入梦','半盏浮生','三尺青锋','落日归孤城',

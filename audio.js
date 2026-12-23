@@ -1,4 +1,5 @@
 import {hypot,clamp} from './art.js'
+import {guns} from './weapons.js'
 export class Sound{
  setup(){
  try{
@@ -111,7 +112,12 @@ export class Sound{
  }
  play(type,d,p){
  const s=this.sound.bind(this)
- if(type==='nearClash'||type==='hit'&&p.weapon>=7)return this.bladeHit(d,p,type==='nearClash')
+ if(type==='nearClash'||type==='hit'&&guns[p.weapon].melee)return this.bladeHit(d,p,type==='nearClash')
+ if(type==='block'&&(p===d.t||p===d.a)){
+  s(955,.18,.23,0,531);s(2300,.11,.29,0,410,true)
+  if(d.broken){s(590,.39,.37,.04,76);s(6430,.32,.47,.012,480,true)}
+  return
+ }
  if(type==='slide'&&d===p){s(2400,.56,.36,0,130,true);s(122,.46,.18,0,37)}
  else if(type==='medal'){this.fanfare(d)}
  else if(type==='revenge'){s(326,.24,.24,0,900);s(1370,.41,.19,.09,2130)}
@@ -124,7 +130,9 @@ export class Sound{
  }
  else if(type==='shot'){
  let a=d.a,dx=a.x-p.x,dz=a.z-p.z,r=hypot(dx,dz),pan=r?(dx*Math.cos(p.yaw)+dz*Math.sin(p.yaw))/r:0,v=a===p?1:.29/(1+r*.068),q=a.weapon
- if(q>=7){
+ if(guns[q].shield){s(352,.24,.41*v,0,63,false,pan);s(1020,.2,.59*v,.01,130,true,pan);return}
+ if(guns[q].laser){s(1420,.11,.125*v,0,425,false,pan);s(396,.15,.21*v,.004,105,false,pan);return}
+ if(guns[q].melee){
   const f=[540,145,320,790][q-7]
   s(f*6,.29,.32*v,0,210,true,pan);s(f,.24,.10*v,.014,f*.29,false,pan)
   if(q===7)s(134,.37,.11*v,.016,510,false,pan)
@@ -140,7 +148,7 @@ export class Sound{
  }else if(type==='hit'){s(1364,.061,.11,0,795);s(5800,.055,.17,0,3900,true)}
  else if(type==='hurt'){s(144,.29,.33,0,42);s(2300,.21,.49,0,440,true)}
  else if(type==='kill'&&d.a===p){
-  if(p.weapon>=7&&this.ctx){
+  if(guns[p.weapon].melee&&this.ctx){
    if(this.ctx.currentTime-(this.lastFinish??-1)<.055)return
    this.lastFinish=this.ctx.currentTime
    s(855,.24,.26,.078,910);s(1360,.39,.22,.158,1440);s(2730,.29,.055,.163,2880)

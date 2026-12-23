@@ -33,11 +33,12 @@ export function bindChoice(cfg,save,key,changed){
   grid.className=personal?'nameGrid':'weapons'
   if(!personal&&cfg.map===DUEL)grid.classList.add('blades')
   p.hidden=false
-  let page=Math.floor(cfg[key]/12),total=Math.ceil(list.length/12)
+  const size=personal?12:list.length
+  let page=Math.floor(cfg[key]/size),total=Math.ceil(list.length/size)
   const show=()=>{
    $('pages').textContent=(page+1)+'  /  '+total
    grid.replaceChildren()
-   for(let i=12*page;i<Math.min(list.length,12*page+12);i++){
+   for(let i=size*page;i<Math.min(list.length,size*page+size);i++){
     if(!personal&&!!guns[i].melee!==(cfg.map===DUEL))continue
     const el=document.createElement('button')
     el.setAttribute('aria-pressed',String(i===cfg[key]))

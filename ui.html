@@ -36,6 +36,8 @@
 <symbol id="pin" viewBox="0 0 24 24"><path d="M20 10Q20 15 12 22Q4 15 4 10A8 8 0 1 1 20 10Z"/><circle cx="12" cy="10" r="3"/></symbol>
 <symbol id="keyb" viewBox="0 0 24 24"><path d="M1 5H23V19H1ZM4 9H6M9 9H11M13 9H15M18 9H20M4 12H6M9 12H11M13 12H15M18 12H20M7 15H17"/></symbol>
 <symbol id="arrow" viewBox="0 0 32 24"><path d="M3 2L13 12L3 22H10L20 12L10 2M15 2L25 12L15 22H22L32 12L22 2" fill="currentColor" stroke="none"/></symbol>
+<symbol id="bulwark" viewBox="0 0 230 66"><path fill="currentColor" d="M63 11 115 1l52 10-4 27-14 15-34 12-34-12-14-15Z"/><path fill="#152634" d="M72 16 115 8l43 8-3 18-13 14-27 10-27-10-13-14Z"/><path fill="currentColor" d="M79 20l36-6 36 6-1 7-35-4-35 4Zm15 11 21 9 21-9-5 10-16 9-16-9Z"/></symbol>
+<symbol id="aurora" viewBox="0 0 230 66"><path fill="currentColor" d="M5 18h42l12-6h21l6-9h26l5 9h21l8 5h42l10 6h27v10h-27l-10 7h-50l-9 7H99l-9-9H77L65 61H41l12-26H34L6 49Z"/><path fill="#192433" d="M11 23h30L12 35Zm78-15h19l3 5H86ZM56 21h43l-6 7H53Zm55 0h25l-14 16h-20Zm31 2h48v3h-48Zm0 7h48v4h-48Z"/><path fill="currentColor" d="M106 30h11l-4 4h-10Z"/></symbol>
 </defs></svg>
 <img hidden id="crewAtlas" alt="" src="data:image/webp;base64,ATLASDATA">
 <div id="stage">
@@ -59,12 +61,14 @@
 <div class="equip"><span>选择武器</span><i></i><span class="locked"><svg><use href="#lockIcon"/></svg>开局后锁定</span></div>
 <div class="weapons" role="group" aria-label="选择本局武器">
 <button id="w0" aria-pressed="true"><svg class="profile"><use href="#rifle"/></svg><span>突击步枪<em>AR-7</em></span></button>
-<button id="w1" aria-pressed="false"><svg class="profile"><use href="#sniper"/></svg><span>狙击枪 6×<em>SR-8</em></span></button>
-<button id="w2" aria-pressed="false"><svg class="profile"><use href="#marksman"/></svg><span>射手步枪 3×<em>DM-3</em></span></button>
+<button id="w1" title="狙击枪 · 6 倍镜" aria-pressed="false"><svg class="profile"><use href="#sniper"/></svg><span>狙击枪<em>6× · SR-8</em></span></button>
+<button id="w2" title="射手步枪 · 3 倍镜" aria-pressed="false"><svg class="profile"><use href="#marksman"/></svg><span>射手步枪<em>3× · DM-3</em></span></button>
 <button id="w3" aria-pressed="false"><svg class="profile"><use href="#smg"/></svg><span>冲锋枪<em>VX-9</em></span></button>
 <button id="w4" aria-pressed="false"><svg class="profile"><use href="#heavy"/></svg><span>轻机枪<em>LM-5</em></span></button>
 <button id="w5" aria-pressed="false"><svg class="profile"><use href="#comet"/></svg><span>火箭筒<em>单发</em></span></button>
-<button id="w6" aria-pressed="false"><svg class="profile"><use href="#flare"/></svg><span>霰弹枪<em>绯焰 · 近战</em></span></button>
+<button id="w6" title="绯焰 · 8 发近战重火力" aria-pressed="false"><svg class="profile"><use href="#flare"/></svg><span>霰弹枪<em>绯焰 · 近战</em></span></button>
+<button id="w11" title="壁垒 · 开镜键举盾，开火键盾击" aria-pressed="false"><svg class="profile"><use href="#bulwark"/></svg><span>护盾<em>壁垒</em></span></button>
+<button id="w12" title="极光 · 按住开火持续照射" aria-pressed="false"><svg class="profile"><use href="#aurora"/></svg><span>激光枪<em>极光 · 连射</em></span></button>
 </div>
 <div id="blades" class="weapons blades" role="group" aria-label="刀战武器" hidden>
 <button id="w7" style="--shine:#56f5ff"><svg class="profile"><use href="#lightsaber"/></svg><span>激光剑<em>均衡连斩</em></span></button>

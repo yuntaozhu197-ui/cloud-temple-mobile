@@ -123,6 +123,7 @@ export class Net{
  if(type===1)g.event('damage',{a,t:this.id(j),dmg:k,head:l,heavy:!!(m&1),lethal:m==null?this.id(j).hp<=0:!!(m&2)})
  if(type===2)g.event('kill',{a,t:this.id(j),head:k,streak:l,revenge:!!m,cause:extra})
  if(type===3)g.event('spawn',a)
+ if(type===5)g.event('block',{a,t:this.id(j),dmg:k,broken:l})
  if(type===4)g.event('puff',{a,x:j/100,y:k/100,z:l/100,kind:m})
  }
  if(done){g.done=true;this.running=false;g.event('gameover')}

@@ -5,7 +5,7 @@ import {TEAM,COUNT,LIMIT,GOAL,DUEL_GOAL,preset} from './rules.js'
 import {release,advanceItems,obscured} from './items.js'
 import {moveBot,teamOrders} from './squad.js'
 export {GOAL,LIMIT} from './rules.js'
-import {guns,names,lineup,weaponFor} from './weapons.js'
+import {guns,names,lineup,weaponFor,guarding} from './weapons.js'
 import {arenaFor,zonesize,trace,halfWidth,halfDepth} from './map.js'
 import {below,opening,liftHeight} from './passages.js'
 const rd=Math.random
@@ -163,7 +163,8 @@ export class Match{
  if(this.duel||a.cool>0||a.reload>0||a.dead)return
  if(a.mag<=0){this.load(a);return}
  let w=guns[a.weapon]
- a.mag--;a.cool+=w.gap;a.pass=0
+ if(!w.shield)a.mag--
+ a.cool+=w.gap;a.pass=0
  let x=a.x,y=a.y+a.eye,z=a.z
  let src=V(x,y,z),main
  if(!target){
@@ -191,16 +192,25 @@ export class Match{
  const s=w.spread*(1-.96*a.aim)*(1+a.move*.55+(a.vy!==0?1.5:0))
  const angle=rd()*6.28,dr=rd()*s
  let dir=main.clone();dir.x+=cos(angle)*dr*main.z;dir.z-=cos(angle)*dr*main.x;dir.y+=sin(angle)*dr;dir.normalize()
- const {victim,head,length}=hitRay(this,a,src,dir,frame,115)
+ const {victim,head,length,guard}=hitRay(this,a,src,dir,frame,w.shield?w.range:115)
  this.event('shot',{a,end:dir.clone().multiplyScalar(length).add(src),dir,src,victim})
  if(visualOnly)return
+ if(guard){this.block(a,guard,w.dmg);return}
  if(victim&&victim.pass<=0){
  let dmg=w.dmg*(length<=w.range?1:max(.63,1-(length-w.range)*.019))
  if(target)dmg*=this.level===3?.85:this.online?.55:a.team?[.38,.55,.77][this.level]:.57
  // Only AI shots have a target. Keep the hit marker but skip the head bonus.
  const eliteSniper=target&&this.level===3&&a.weapon===1
- this.damage(a,victim,eliteSniper?99:Math.round(dmg*(head?1.65:1)),head)
+ this.damage(a,victim,eliteSniper?99:Math.round(dmg*(head&&!w.shield?1.65:1)),head&&!w.shield)
  }
+ }
+ block(a,t,power){
+  if(t.pass>0)return
+  const dmg=min(t.mag,Math.round(power))
+  if(!dmg)return
+  t.mag-=dmg
+  this.event('block',{a,t,dmg,broken:!t.mag})
+  if(!t.mag)this.load(t)
  }
  damage(a,t,dmg,head,cause=0){
  if(t.dead||dmg<=0)return
@@ -221,7 +231,7 @@ export class Match{
  if(!this.duel)a.kick*=Math.exp(-dt*16)
  if(!c.low&&!a.skid)a.standLock=false
  a.prone=!!c.prone&&!a.skid&&a.vy===0&&!c.jump
- let zoom=!this.duel&&!!c.aim&&!a.reload
+ let zoom=!this.duel&&!!c.aim&&!a.reload&&(!guns[a.weapon].shield||!a.skid&&!a.throwCD)
  a.aim+=(Number(zoom)-a.aim)*(1-Math.exp(-dt*22))
  const forward=c.z>.15&&c.fast&&!c.fire&&!zoom&&!a.reload&&!a.prone
  const press=(c.duckTap||c.low)&&!a.wasLow&&!a.standLock
@@ -309,11 +319,22 @@ export class Match{
 
 function hitRay(g,a,src,dir,frame,limit){
  const {x,y,z}=src
- let length=trace(x,y,z,dir.x,dir.y,dir.z,limit,g.arena.walls),victim,head=false
+ let length=trace(x,y,z,dir.x,dir.y,dir.z,limit,g.arena.walls),victim,guard,head=false
  for(let t of g.actors){
  if(a.team===t.team||t.dead)continue
  const pose=frame?.rows[t.id]||t
  if(pose.dead||t.deaths!==pose.deaths)continue
+ // A raised panel can also cover a teammate standing behind the bearer.
+ if(guarding(t)){
+  const nx=sin(t.yaw),nz=-cos(t.yaw),facing=-(dir.x*nx+dir.z*nz)
+  if(facing>.5){
+   const rx=x-pose.x,rz=z-pose.z,k=max(.001,(rx*nx+rz*nz-.5)/facing)
+   const height=y+dir.y*k-pose.y
+   if(rx*nx+rz*nz>0&&k<length&&height>=0&&height<=pose.eye+.42&&abs((rx+dir.x*k)*nz-(rz+dir.z*k)*nx)<.78){
+    length=k;guard=t;victim=null;head=false
+   }
+  }
+ }
  let dx=pose.x-x,dz=pose.z-z,sc=dir.x**2+dir.z**2,d=(dx*dir.x+dz*dir.z)/sc
  let dd=(dx-dir.x*d)**2+(dz-dir.z*d)**2
  if(dd>.43**2)continue
@@ -321,9 +342,9 @@ function hitRay(g,a,src,dir,frame,limit){
  if(exit<=0||enter>=length)continue
  let h=y+dir.y*clamp(d,enter,exit)-pose.y
  if(h<0||h>pose.eye+.38||h>pose.eye+.015&&dd>.26**2)continue
- length=enter;victim=t;head=h>=pose.eye-.008
+ length=enter;victim=t;guard=null;head=h>=pose.eye-.008
  }
- return {victim,head,length}
+ return {victim,head,length,guard}
 }
 
 // Stable concentric patterns make a well-aimed close shot predictable.
@@ -335,17 +356,22 @@ for(const [count,radius] of [[4,.18],[6,.55],[8,1]])for(let i=0;i<count;i++){
 function scatterShot(g,a,src,dir,frame,visualOnly){
  const w=guns[a.weapon],spread=w.spread*(1-.17*a.aim)
  const right=V(-dir.z,0,dir.x).normalize(),up=right.clone().cross(dir)
- const hits=new Map(),pelletEnds=[]
+ const hits=new Map(),blocks=new Map(),pelletEnds=[]
  for(const [u,v] of pattern){
   const ray=dir.clone().addScaledVector(right,u*spread).addScaledVector(up,v*spread).normalize()
-  const {victim,length}=hitRay(g,a,src,ray,frame,w.limit)
+  const {victim,length,guard}=hitRay(g,a,src,ray,frame,w.limit)
   pelletEnds.push(ray.multiplyScalar(length).add(src))
-  if(!victim||victim.pass>0)continue
+  const target=guard||victim
+  if(!target||target.pass>0)continue
   // Drop sharply outside full damage range while keeping distant grazing hits.
   const remaining=clamp((w.limit-length)/(w.limit-w.range))
   const power=remaining**2*max(.5,remaining)
-  hits.set(victim,(hits.get(victim)||0)+w.dmg*power)
+  const group=guard?blocks:hits
+  group.set(target,(group.get(target)||0)+w.dmg*power)
  }
  g.event('shot',{a,src,dir,end:pelletEnds[0],victim:hits.keys().next().value,pelletEnds})
- if(!visualOnly)for(const [t,dmg] of hits)g.damage(a,t,Math.round(dmg),false)
+ if(!visualOnly){
+  for(const [t,dmg] of blocks)g.block(a,t,dmg)
+  for(const [t,dmg] of hits)g.damage(a,t,Math.round(dmg),false)
+ }
 }

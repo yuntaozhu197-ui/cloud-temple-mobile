@@ -7,6 +7,7 @@ const black=0x131b2d, slate=0x34435b, edge=0x9aaac1, white=0xe4edf7, gold=0xffb5
 const soft=new RoundedBoxGeometry(1,1,1,1,.12), pillow=new RoundedBoxGeometry(1,1,1,2,.3)
 const donut=(radius,thickness,facets=40)=>new T.TorusGeometry(radius,thickness,8,facets)
 const glassTint=[0xffbe49,0x66eaff,0x88ffd9,0x42e4f9,0xffb12c,0x85ffda,0xffb74f]
+glassTint[12]=0x4affff
 const skins=[
  // Shell and edge colours, profile, silhouette length, aperture width, viewmodel zoom
  [0xea713d,0xffc141,.138,1,.057,56],
@@ -18,7 +19,48 @@ const skins=[
  [0xd2294b,0xffb643,.185,.87,.066,57]
 ]
 
+skins[12]=[0xe5ebff,0x40fafa,.15,1.03,.057,54]
+
+// The same beveled energy frame is used in both views.
+export function panel(metal,glow,glass){
+ const b=new Batch(),root=new T.Group()
+ const rail=(color,x,y,w,h,z=0,angle=0,mat=metal)=>b.add(mat,color,x,y,z,w,h,.042,0,0,angle,soft)
+ for(const s of [-1,1]){
+  rail(black,s*.43,0,.064,.43)
+  rail(0x368da8,s*.43,0,.045,.39,.008)
+  rail(0x48faff,s*.402,0,.007,.367,.018,0,glow)
+  rail(black,0,s*.256,.74,.045)
+  rail(0x69ffff,0,s*.238,.68,.006,.01,0,glow)
+  for(const k of [-1,1]){
+   rail(slate,s*.393,k*.224,.113,.055,.008,-s*k*.72)
+   rail(gold,s*.394,k*.224,.047,.012,.021,-s*k*.72)
+  }
+  for(let j=0;j<5;j++)rail(j===4?gold:0x9efaff,s*.376,(j-2)*.041,j===2?.031:.015,.004,.004,0,glow)
+  rail(black,s*.23,-.204,.16,.096,.026)
+  for(let j=0;j<3;j++)rail(edge,s*(.205+j*.027),-.196,.009,.04,.035,-s*.5)
+ }
+ rail(slate,0,-.235,.44,.101,.02)
+ rail(black,0,-.216,.23,.045,.03)
+ for(let i=-4;i<=4;i++)rail(0x53faff,i*.021,-.212,.015,.016,.045,-.24,glow)
+ b.finish(root,false)
+ if(glass)root.add(new T.Mesh(new T.PlaneGeometry(.84,.49),glass))
+ return root
+}
+function viewShield(m){
+ const sleeve=new T.MeshStandardMaterial({vertexColors:true}),cuff=sleeve.clone()
+ const glass=new T.MeshBasicMaterial({color:0x4adeff,transparent:true,opacity:.085,depthWrite:false})
+ const root=panel(new T.MeshStandardMaterial({vertexColors:true}),m.glow,glass)
+ const b=new Batch()
+ for(const s of [-1,1]){
+  b.add(sleeve,white,s*.25,-.316,.18,.117,.28,.124,-.71,0,s*.32,cyl(12))
+  b.add(cuff,white,s*.229,-.246,.118,.124,.04,.13,-.71,0,s*.32,cyl(12))
+  b.add(m.flat,black,s*.215,-.206,.074,.133,.134,.131,0,0,0,orb(12))
+ }
+ b.finish(root,false)
+ return {root,flash:new T.Group(),ticks:new T.Group(),aimFov:61,sleeve,cuff}
+}
 export function viewWeapon(idx,m){
+ if(idx===11)return viewShield(m)
  const [paint,trim,width,length,radius,aimFov]=skins[idx]
  const root=new T.Group(),b=new Batch()
  const carapace=new T.MeshStandardMaterial({vertexColors:true,roughness:.41,metalness:.21})
@@ -51,7 +93,19 @@ export function viewWeapon(idx,m){
   for(let j=0;j<3;j++)box(j===1?trim:edge,side*(half+.006),-.116,-.266-j*.032,.007,.031,.016,.25)
   tube(edge,side*half*.75,-.093,-.135,.014,.014,8)
  }
- if(idx===6){
+ if(idx===12){
+  tube(black,0,-.13,-.746,.106,.57)
+  tube(trim,0,-.13,-.764,.11,.49)
+  for(let j=0;j<6;j++)tube(j%2?slate:paint,0,-.13,-.559-j*.078,.145,.033)
+  for(const side of [-1,1]){
+   box(paint,side*.086,-.126,-.685,.066,.127,.452)
+   box(0x393376,side*.085,-.066,-.68,.047,.038,.38)
+   glow(trim,side*.085,-.044,-.68,.018,.009,.301)
+   for(let j=0;j<4;j++)glow(trim,side*.077,-.126,-.23-j*.042,.012,.035,.016)
+  }
+  tube(black,0,-.13,-.981,.172,.092)
+  tube(trim,0,-.13,-1.019,.177,.022)
+ }else if(idx===6){
   // Twin crimson shrouds and an illuminated amber ridge.
   for(const side of [-1,1]){
    const x=side*.049
@@ -143,7 +197,7 @@ export function viewWeapon(idx,m){
   b.finish(ticks,false);root.add(ticks)
  }
  let flash=new T.Group();root.add(flash);flash.position.set(0,-.128,-length-.039)
- for(let j=0;j<8;j++)b.add(m.glow,j%3?0xffb225:0xfff3bb,0,0,-.02,.031,.135+.131*sin(j*2),.028,0,0,j*PI/4,cyl(5,0))
+ for(let j=0;j<8;j++)b.add(m.glow,idx===12?0x65ffff:j%3?0xffb225:0xfff3bb,0,0,-.02,.031,.135+.131*sin(j*2),.028,0,0,j*PI/4,cyl(5,0))
  b.add(m.glow,0xffffed,0,0,0,.124,.13,.112,0,0,0,orb())
  b.finish(flash,false);flash.visible=false;root.visible=false
  return {root,flash,ticks,aimFov,sleeve,cuff}

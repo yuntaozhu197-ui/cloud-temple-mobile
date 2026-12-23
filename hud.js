@@ -2,7 +2,7 @@ import {V,PI,clamp,min,max,abs,hypot,cos,sin} from './art.js'
 import {key} from './bindings.js'
 import {colors} from './scene.js'
 import {zonesize,halfWidth,halfDepth,sideLanes} from './map.js'
-import {guns} from './weapons.js'
+import {guns,guarding} from './weapons.js'
 import {DUEL_GOAL,TEAM,sides,duty,dutyNames} from './rules.js'
 import {canSee,GOAL} from './match.js'
 export const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')
@@ -30,7 +30,7 @@ export class HUD{
  this.clear()
  }
  clear(){
- this.contacts=[]
+ this.contacts=[];this.block=null
  this.revenge=null;this.medal=null;this.feed=[];this.damage=[];this.kill=null;this.hit=null;this.killer=null;this.map=null
  }
  resize(width=innerWidth,height=innerHeight,turn=0){
@@ -49,6 +49,7 @@ export class HUD{
  }
  event(g,type,d){
  let t=g.time
+ if(type==='block'&&(d.a===g.me||d.t===g.me))this.block={...d,time:t}
  if(type==='medal')this.medal={n:d,time:t}
  if(type==='kill'){
  if(d.revenge&&d.a===g.me)this.revenge={time:t,name:d.t.name}
@@ -260,6 +261,8 @@ export class HUD{
   else if(p.y<.15)hint='等待升降梯'
  }
  if(g.duel)hint=t<6?(touch?'轻击连斩 · 点重击蓄力':key('Mouse0')+' 轻击 · '+key('Mouse2')+' 重击'):''
+ if(t<6&&guns[p.weapon].shield)hint=touch?'点按举盾 · 盾击时短暂露出破绽':key('Mouse2')+' 举盾 · '+key('Mouse0')+' 盾击'
+ if(t<6&&guns[p.weapon].laser)hint='按住开火持续照射'
  if(hint){
   let w=hint.length*19+35
   path(c,'#081520bc',X-w/2,H-132,X+w/2,H-132,X+w/2-9,H-103,X-w/2+9,H-103)
@@ -284,7 +287,15 @@ export class HUD{
  }else{
  const w=guns[p.weapon],low=w.cap===1?!p.mag:p.mag<=max(1,Math.ceil(w.cap*.19))
  // aiming and hit confirmation
- if(w.melee){
+ if(w.shield){
+  shape(c,X,Y,3,white)
+  const active=guarding(p)
+  for(const s of [-1,1]){
+   line(X+s*13,Y-14,X+s*23,Y-6,dark,6);line(X+s*23,Y-6,X+s*23,Y+9,dark,6)
+   line(X+s*13,Y-14,X+s*23,Y-6,active?'#69ffff':white,3);line(X+s*23,Y-6,X+s*23,Y+9,active?'#69ffff':white,3)
+  }
+  if(!p.reload)text(active?'正面防护':p.kick>.1?'盾击':'未举盾',X,Y+39,16,active?'#71ffff':gold)
+ }else if(w.melee){
   const tint='#'+w.color.toString(16).padStart(6,'0')
   shape(c,X,Y,3.8,dark);shape(c,X,Y,2.4,white)
   if(p.kick){
@@ -400,7 +411,12 @@ export class HUD{
  let k=this.kill;box(X-151,Y+88,302,30,dark)
  text((k.head?'精准淘汰  ':'淘汰  ')+k.t.name+(p.streak>1?'    '+p.streak+' 连击':''),X,Y+103,16,gold)
  }else if(p.pass>0)text('出生保护',X,Y+98,touch?18:14,blue)
- if(p.reload){text('换弹中',X,Y+53,touch?18:15);box(X-48,Y+69,96,4,dark);box(X-48,Y+69,96*clamp(1-p.reload/w.reload),4,gold)}
+ if(this.block&&t-this.block.time<.45){
+  const b=this.block
+  text(b.broken?'护盾破碎':(b.t===p?'格挡 ':'击中护盾 ')+b.dmg,X,Y-48,20,b.broken?gold:'#63faff')
+ }
+ if(p.reload){text(w.shield?'护盾修复中':w.laser?'充能中':'换弹中',X,Y+53,touch?18:15);box(X-48,Y+69,96,4,dark);box(X-48,Y+69,96*clamp(1-p.reload/w.reload),4,gold)}
+ else if(w.shield&&low)text(touch?'护盾耐久低':'修复  '+key('KeyR'),X,Y+65,16,gold)
  else if(!g.duel&&low)text(touch?'弹量不足':'换弹  '+key('KeyR'),X,Y+59,touch?18:15,gold)
  const y=H-max(bottomInset+8,touch?18:24)
  c.save();c.translate(X,y)
@@ -417,6 +433,7 @@ export class HUD{
  }else text(w.name,-85,-47,21,white,'center',num)
  text(w.label,-22,-48,touch?18:16,white,'left')
  if(g.duel)text(p.heavy&&p.kick?'重击':p.kick?'轻击':'就绪',129,-47,16,gold,'right')
+ else if(w.shield)text(p.mag,98,-46,26,low?gold:'#6ffaff','right',num)
  else text(p.mag,98,-46,32,low?gold:white,'right',num)
  if(!g.duel)text('/ '+w.cap,104,-45,18,'#d2dce3','left',num)
  box(-156,-22,312,23,'#06111ad4')
@@ -436,6 +453,7 @@ export class HUD{
  c.globalAlpha=clamp(9-t)
  box(24,H-163,380,60,dark)
  const tips=[key('KeyW')+' 前进    '+key('KeyA')+' / '+key('KeyD')+' 横移    '+key('KeyS')+' 后退    '+key('ControlLeft')+' 下蹲',key('ShiftLeft')+' 冲刺 + '+key('ControlLeft')+' 滑铲    '+key('KeyZ')+' 趴下    '+key('Mouse2')+' 开关镜    '+key('KeyR')+' 换弹']
+ if(w.shield)tips[1]=key('Mouse0')+' 盾击    '+key('Mouse2')+' 举盾 / 收盾    '+key('KeyR')+' 修复'
  if(g.duel)tips[1]=key('ShiftLeft')+' 冲刺 + '+key('ControlLeft')+' 滑铲    '+key('Mouse0')+' 连斩    '+key('Mouse2')+' 重击'
  for(let i=0;i<2;i++){
   c.font='700 15px'+cn

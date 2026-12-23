@@ -220,7 +220,7 @@
  #keyTop button,#adjust button{font-size:11px;padding:.3em .48em}
 }
 
-#hero .weapons,#pickGrid.weapons{grid-template-columns:repeat(4,minmax(0,1fr))}
+#hero .weapons,#pickGrid.weapons{grid-template-columns:repeat(5,minmax(0,1fr))}
 #hero .weapons button,#pickGrid.weapons button{padding:0 6%}
 .weapons button:not(:last-child) span{justify-content:center}
 .weapons button:not(:last-child) em{display:none}
@@ -252,6 +252,11 @@
 #touch.duel .shoot:after,#touch.duel #aimT:after{content:"轻击";font-size:clamp(13px,2.3vmin,22px);font-weight:900;color:white}
 #touch.duel #aimT:after{content:"重击";color:#ffdf88}
 #touch.duel #aimT{background:#8e4d2faa;border-color:#ffc15c}
+#touch.shield .shoot svg,#touch.shield #aimT svg,#touch.shield #loadT svg{display:none}
+#touch.shield .shoot:after,#touch.shield #aimT:after,#touch.shield #loadT:after{content:"盾击";font-weight:bold;font-size:clamp(12px,2.5vmin,19px)}
+#touch.shield #aimT:after{content:"举盾";color:#7ffaff}
+#touch.shield #aimT[aria-pressed=true]:after{content:"收盾"}
+#touch.shield #loadT:after{content:"修复"}
 @media(max-height:540px),(max-width:780px){
  #hero .eyebrow b{display:none}
  #hero .eyebrow button{font-size:12px;padding:.43em .52em}

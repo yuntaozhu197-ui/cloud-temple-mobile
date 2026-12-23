@@ -87,6 +87,7 @@ function prepare(r){
  case 'kill':E.push([2,d.a.id,d.t.id,d.head,d.streak,+d.revenge,d.cause]);break
  case 'puff':E.push([4,d.a.id,pack(d.x),pack(d.y),pack(d.z),d.kind]);break
  case 'spawn':E.push([3,d.id]);break
+ case 'block':E.push([5,d.a.id,d.t.id,d.dmg,d.broken]);break
  }
  },arenaFor(r.map))
  m.start(0,r.elite?3:1,0,r.seats);r.events=[]

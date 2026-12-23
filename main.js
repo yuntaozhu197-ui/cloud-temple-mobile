@@ -175,8 +175,8 @@ function settings(){
 }
 function help(){
  if(cfg.map===DUEL)return modal('help','刀战操作','<p>'+(mobile?'双侧轻击键均可按住连斩，右侧轻击键可拖动转向，点重击键使出强力一击。':key('Mouse0')+' 或 '+key('KeyF')+' 轻击，按住连斩。点按 '+key('Mouse2')+' 或 '+key('KeyQ')+' 重击。按住 '+key('ShiftLeft')+' 冲刺，按 '+key('ControlLeft')+' 滑铲。')+'</p><p>重击出手较慢，命中可一击淘汰。准星旁的弧线显示恢复进度。三棱刺只击中最近的目标，其他武器可以同时击中多人。</p>',[['知道了',closeDialog]])
- modal('help','操作说明',mobile?'<p>横屏游玩，摇杆移动，向前推到底冲刺。滑动右侧空白区域转动视角。</p><p>左右两侧都能按住开火，右侧开火键还可拖动瞄准。点准星开镜，蹲姿键切换蹲站。趴下键再按一次起身。两格道具各可用一次。冲刺时点蹲姿键滑铲，结束自动起身。</p><p>两侧小路都能通往中央据点。沿黄色标记可前往各图高处。开局后武器锁定，联机菜单不会暂停比赛。</p>':
- [['前进 / 左右 / 后退',key('KeyW')+' / '+key('KeyA')+' '+key('KeyD')+' / '+key('KeyS')],['下蹲 / 冲刺',key('ControlLeft')+' / '+key('ShiftLeft')],['趴下 / 起身',key('KeyZ')+' 切换'],['手榴弹 / 烟雾弹',key('KeyG')+' / '+key('KeyH')],['射击',key('Mouse0')+' 或 '+key('KeyF')+'，按住连射'],['开镜 / 关镜',key('Mouse2')+' 或 '+key('KeyQ')+' 切换'],['鼠标未锁定时','拖动转向，按 '+key('KeyL')+' 重试锁定'],['换弹 / 跳跃',key('KeyR')+' / '+key('Space')],['滑铲','冲刺时轻按 '+key('ControlLeft')+'，结束自动站起'],['前往高处','沿黄色标记前进'],['查看战绩','按住 '+key('Tab')],['游戏菜单 / 释放鼠标','Esc 或 '+key('KeyP')]].map(a=>'<div class="row">'+a[0]+'<b>'+a[1]+'</b></div>').join(''),[['知道了',closeDialog]])
+ modal('help','操作说明',mobile?'<p>横屏游玩，摇杆移动，向前推到底冲刺。滑动右侧空白区域转动视角。</p><p>左右两侧都能按住开火，右侧开火键还可拖动瞄准。护盾用举盾键开关防护，盾击时会短暂失去防护。激光枪按住连射。点准星开镜，蹲姿键切换蹲站。趴下键再按一次起身。两格道具各可用一次。冲刺时点蹲姿键滑铲，结束自动起身。</p><p>两侧小路都能通往中央据点。沿黄色标记可前往各图高处。开局后武器锁定，联机菜单不会暂停比赛。</p>':
+ [['前进 / 左右 / 后退',key('KeyW')+' / '+key('KeyA')+' '+key('KeyD')+' / '+key('KeyS')],['下蹲 / 冲刺',key('ControlLeft')+' / '+key('ShiftLeft')],['趴下 / 起身',key('KeyZ')+' 切换'],['手榴弹 / 烟雾弹',key('KeyG')+' / '+key('KeyH')],['射击',key('Mouse0')+' 或 '+key('KeyF')+'，按住连射'],['护盾',key('Mouse2')+' 举盾或收盾，'+key('Mouse0')+' 盾击，'+key('KeyR')+' 修复'],['开镜 / 关镜',key('Mouse2')+' 或 '+key('KeyQ')+' 切换'],['鼠标未锁定时','拖动转向，按 '+key('KeyL')+' 重试锁定'],['换弹 / 跳跃',key('KeyR')+' / '+key('Space')],['滑铲','冲刺时轻按 '+key('ControlLeft')+'，结束自动站起'],['前往高处','沿黄色标记前进'],['查看战绩','按住 '+key('Tab')],['游戏菜单 / 释放鼠标','Esc 或 '+key('KeyP')]].map(a=>'<div class="row">'+a[0]+'<b>'+a[1]+'</b></div>').join(''),[['知道了',closeDialog]])
 }
 function rules(){
  if(cfg.map===DUEL)return modal('rules','月蚀擂台 · 刀战','<p>红蓝两队各 4 人，率先淘汰 <b>30 人</b>的队伍获胜。3 分钟到时淘汰数较多的一方获胜，同分为平局。</p><p>每人选择一件近战武器，开局后锁定。禁用枪械和投掷物，阵亡 3 秒后复活。</p>',[['知道了',closeDialog]])
@@ -287,16 +287,18 @@ function beginField(o){
  if(!field)field=new Field(world,event,id)
  else field.setMap(id)
  match=field.match
+ if(o)net.prepare(o,match)
+ else match.start(cfg.gun,cfg.level,cfg.nick,null,cfg.skin)
+ const shield=!!guns[match.me.weapon].shield
+ touch.classList.toggle('shield',shield)
  touch.classList.toggle('duel',match.duel)
- for(const id of ['fireT','fireLeftT','aimT']){
+ for(const id of ['fireT','fireLeftT','aimT','loadT']){
   const b=$(id)
   b.dataset.original??=b.getAttribute('aria-label')
-  b.setAttribute('aria-label',match.duel?(id==='aimT'?'重击':'轻击'):b.dataset.original)
+  b.setAttribute('aria-label',shield?(id==='aimT'?'举盾':id==='loadT'?'修复':'盾击'):match.duel?(id==='aimT'?'重击':'轻击'):b.dataset.original)
  }
  for(let v of field.fx){field.scene.remove(v.mesh);v.mesh.userData.pool?.push(v.mesh)}
  field.fx.length=0;field.sway=0;field.active=-1;field.replay.reset();field.arcade.clear();field.toss=0
- if(o)net.prepare(o,match)
- else match.start(cfg.gun,cfg.level,cfg.nick,null,cfg.skin)
  field.dress()
  resize()
  field.render(0);ui.draw(field,false,mobile)
@@ -311,7 +313,7 @@ function start(){activate();beginField(null)}
 function enterGame(){
  clearTimeout(noteID);$('note').hidden=true
  audio.playing(true,true);mode='play';guardBack();touch.hidden=!mobile;cancelAnimationFrame(raf)
- if(net&&!mobile&&!isLocked)notice(match.duel?key('Mouse0')+' 轻击 · '+key('Mouse2')+' 重击':'单击'+key('Mouse2')+'开镜 · '+key('Mouse0')+'开火',2200)
+ if(net&&!mobile&&!isLocked)notice(guns[match.me.weapon].shield?key('Mouse0')+' 盾击 · '+key('Mouse2')+' 举盾':match.duel?key('Mouse0')+' 轻击 · '+key('Mouse2')+' 重击':'单击'+key('Mouse2')+'开镜 · '+key('Mouse0')+'开火',2200)
  stamp=performance.now();raf=requestAnimationFrame(tick)
 }
 wireLobby({cfg,locker,save,modal,notice,connect:n=>net=n,back,prepare:beginField,live:enterGame,activate})

@@ -114,9 +114,10 @@ for(const team of [0,1]){
 }
 console.log('PASS: map, 4v4, single point, instant/contested/empty time, 45 s for both teams, 180 s cutoff')
 const ranged=guns.filter(w=>!w.melee)
-assert.equal(ranged.length,7)
-assert.deepEqual(new Set(ranged.map(gun=>gun.label)),new Set(['突击步枪','狙击枪','射手步枪','冲锋枪','轻机枪','火箭筒','霰弹枪']))
-for(const [index,weapon] of ranged.entries()){
+assert.equal(ranged.length,9)
+assert.deepEqual(new Set(ranged.map(gun=>gun.label)),new Set(['突击步枪','狙击枪','射手步枪','冲锋枪','轻机枪','火箭筒','霰弹枪','护盾','激光枪']))
+for(const weapon of ranged){
+  const index=guns.indexOf(weapon)
   const game=setup(index)
   assert.notEqual(typeof game.switchGun,'function')
   const a=game.me
@@ -127,7 +128,8 @@ for(const [index,weapon] of ranged.entries()){
   advance(game,hz,{...idle,low:true})
   assert(a.eye<eye-.1)
   advance(game,1,{...idle,fire:true})
-  assert(a.mag<weapon.cap)
+  if(weapon.shield){assert(a.kick>0&&a.mag===weapon.cap);a.mag-=50}
+  else assert(a.mag<weapon.cap)
   assert.equal(a.weapon,index)
   game.load(a)
   advance(game,Math.ceil((weapon.reload+1)*hz))
@@ -492,19 +494,45 @@ console.log('PASS single-shot comet, area effects, friendly immunity, smoke visi
  for(const x of [-.32,.32]){
   shoot(8,{x});assert(front.dead,'slightly off-center at 8 m')
  }
- assert.equal(p.cool,.62)
- g.progress(p,.60);g.shoot(p);assert.equal(p.mag,5)
+ assert.equal(p.cool,.49)
+ g.progress(p,.47);g.shoot(p);assert.equal(p.mag,5)
  g.progress(p,.03);g.shoot(p);assert.equal(p.mag,4)
- g.load(p);assert.equal(p.reload,1.85)
- g.progress(p,1.86);assert.equal(p.mag,6)
- shoot(10);assert(front.hp>0&&front.hp<100)
- shoot(16);assert.equal(front.hp,100)
+ g.load(p);assert.equal(p.reload,1.62)
+ g.progress(p,1.63);assert.equal(p.mag,8)
+ shoot(10);assert(front.dead)
+ shoot(13);assert(front.hp>0&&front.hp<100)
+ shoot(17);assert.equal(front.hp,100)
  shoot(5,{pass:1});assert.equal(front.hp,100)
  g.arena={...g.arena,walls:[{l:-2,r:2,y:0,h:4,f:17,b:18}]}
  shoot(5);assert.equal(front.hp,100);assert.equal(side.hp,100)
  const m=setup(5);m.me.cool=0;m.shoot(m.me)
  const q=m.items[0];assert(Math.abs(Math.hypot(q.vx,q.vy,q.vz)-46)<.001)
  console.log('PASS scatter: lethal close, peripheral damage, dropoff, limit, immunity, cover, comet velocity')
+}
+{
+ const g=setup(12),a=g.me,b=g.actors[4],ally=g.actors[5],events=[]
+ g.event=(name,d)=>events.push([name,d])
+ for(const p of g.actors)p.dead=2
+ Object.assign(a,{dead:0,x:0,y:0,z:20,yaw:0,pitch:-.04,pass:0,cool:0})
+ Object.assign(b,{dead:0,x:0,y:0,z:15,yaw:Math.PI,weapon:11,aim:1,pass:0,mag:240})
+ Object.assign(ally,{dead:0,x:0,y:0,z:13,pass:0})
+ const fire=()=>{a.cool=0;a.pitch=-.04;a.yaw=0;g.shoot(a)}
+ g.shoot(a,null,true)
+ assert.equal(b.mag,240,'prediction never consumes enemy shield')
+ fire();assert.equal(b.mag,223);assert.equal(b.hp,100)
+ b.x=.61;fire();assert.equal(ally.hp,100);assert.equal(b.mag,206)
+ b.x=0;b.yaw=0;fire();assert.equal(b.hp,83)
+ b.yaw=Math.PI;b.mag=10;fire()
+ assert(b.reload===3.2&&b.mag===0&&events.some(([k,d])=>k==='block'&&d.broken))
+ fire();assert.equal(b.hp,66)
+ g.progress(b,3.21);assert.equal(b.mag,240)
+ a.weapon=6;fire();assert.equal(b.mag,0);assert.equal(b.hp,66)
+ Object.assign(a,{weapon:11,mag:240,aim:1,z:17})
+ fire();assert.equal(b.hp,4);assert.equal(a.mag,240)
+ a.z=20;fire();assert.equal(b.hp,4)
+ a.z=17;fire();assert(b.dead)
+ assert(guns[12].laser&&guns[11].shield)
+ console.log('PASS laser, shield protection, flank, teammate cover, break, repair and shield bash')
 }
 for(let id=0;id<5;id++){
  const a=api.exports.arenaFor(id)

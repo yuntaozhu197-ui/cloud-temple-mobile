@@ -1,7 +1,8 @@
 import * as T from 'three'
 import {V,clamp,PI,sin,cos,max,min,R,rand,materials,sky,paint} from './art.js'
 import {buildMap,points,layout} from './map.js'
-import {viewWeapon,guns} from './actors.js'
+import {viewWeapon,guns,panel} from './actors.js'
+import {guarding} from './weapons.js'
 import {handBlade,bladeModel,wield} from './blades.js'
 import {avatar} from './avatars.js'
 import {pose} from './motion.js'
@@ -30,7 +31,9 @@ export class Field {
  this.view=[]
  let flashLamp=this.flashLamp=new T.PointLight(0xffaa33,0,1.9);this.viewmodel.add(flashLamp)
  this.fx=[]
- this.pools={spray:[],trail:[],chip:[]}
+ this.pools={spray:[],trail:[],chip:[],beam:[]}
+ this.beamCore=new T.MeshBasicMaterial({color:0xcfffff})
+ this.beamGlow=new T.MeshBasicMaterial({color:0x00eaff,transparent:true,opacity:.36,depthWrite:false,blending:T.AdditiveBlending})
  this.spark=paint(64,64,(g,w)=>{let grad=g.createRadialGradient(32,32,0,32,32,32);grad.addColorStop(0,'#fff');grad.addColorStop(.26,'#ffeba3b9');grad.addColorStop(.58,'#ffa62952');grad.addColorStop(1,'#ffb43900');g.fillStyle=grad;g.fillRect(0,0,w,w)})
  this.trail=new T.BoxGeometry(.012,.012,1)
  this.sparkMat=new T.SpriteMaterial({map:this.spark,transparent:true,depthWrite:false,blending:T.AdditiveBlending})
@@ -68,15 +71,29 @@ export class Field {
   for(const a of this.match.actors){
    const old=this.cast[a.slot]
    let h=old
-   if(!old||old.blade!==(this.match.duel?a.weapon:null)||old.skin!==a.skin||old.faction!==a.faction){
-    old?.dispose()
-    h=this.cast[a.slot]=avatar(a.skin,a.faction,false,this.match.duel)
+   const special=this.match.duel||guns[a.weapon].shield||guns[a.weapon].laser?a.weapon:null
+   if(!old||old.special!==special||old.skin!==a.skin||old.faction!==a.faction){
+    old?.disposeGlass?.();old?.dispose()
+    h=this.cast[a.slot]=avatar(a.skin,a.faction,false,this.match.duel||!!guns[a.weapon].shield)
+    h.special=special
     h.blade=this.match.duel?a.weapon:null
     if(h.blade){
      const metal=new T.MeshLambertMaterial({vertexColors:true}),light=new T.MeshBasicMaterial({vertexColors:true})
      h.mats.push(metal,light)
      const model=bladeModel(a.weapon,metal,light)
      model.scale.setScalar(1.34);h.prop.add(model)
+    }
+    if(guns[a.weapon].shield){
+     const metal=new T.MeshLambertMaterial({vertexColors:true}),light=new T.MeshBasicMaterial({vertexColors:true})
+     const glass=new T.MeshBasicMaterial({color:0x51efff,transparent:true,opacity:.28,depthWrite:false,side:T.DoubleSide})
+     h.mats.push(metal,light);h.guard=panel(metal,light,glass)
+     h.prop.add(h.guard);h.disposeGlass=()=>glass.dispose()
+    }
+    if(guns[a.weapon].laser){
+     const neon=new T.MeshBasicMaterial({color:0x53ffff})
+     h.mats.push(neon)
+     const emitter=new T.Mesh(new T.BoxGeometry(.113,.106,.45),neon)
+     emitter.position.z=-.46;h.prop.add(emitter)
     }
     this.scene.add(h.group)
    }
@@ -99,7 +116,12 @@ export class Field {
  effect(type){
  const pool=this.pools[type]
  if(pool.length)return pool.pop()
- let mesh=type==='spray'?new T.Sprite(this.sparkMat):type==='trail'?new T.Mesh(this.trail,this.bulletMat):new T.Mesh(this.debris,this.chip)
+ let mesh
+ if(type==='beam'){
+  mesh=new T.Mesh(this.trail,this.beamCore)
+  const halo=new T.Mesh(this.trail,this.beamGlow)
+  halo.scale.set(3.4,3.4,1);mesh.add(halo)
+ }else mesh=type==='spray'?new T.Sprite(this.sparkMat):type==='trail'?new T.Mesh(this.trail,this.bulletMat):new T.Mesh(this.debris,this.chip)
  mesh.userData.pool=pool
  return mesh
  }
@@ -128,6 +150,7 @@ export class Field {
  const vector=v=>Array.isArray(v)?V(...v):V(v.x,v.y,v.z)
  if(this.match.duel)return
  this.replay.shot(a.id,this.match.time)
+ if(guns[a.weapon].shield)return
  if(this.match.me.dead)return
  let player=a.id===0,s=vector(src)
  end=vector(end);dir=dir?vector(dir):end.clone().sub(s).normalize()
@@ -140,6 +163,13 @@ export class Field {
  let f=this.effect('spray');f.scale.setScalar(.92);this.add(f,s,.072)
  }
  let d=s.distanceTo(end)
+ if(guns[a.weapon].laser){
+  const beam=this.effect('beam')
+  beam.scale.set(1.55,1.55,d)
+  this.add(beam,s.clone().lerp(end,.5),.087);beam.lookAt(end)
+  if(d<80){const f=this.effect('spray');f.scale.setScalar(.55);this.add(f,end,.084)}
+  return
+ }
  if(a.weapon===5)return
  if(pelletEnds){
   for(let i=0;i<pelletEnds.length;i+=this.quality===0?4:2){
@@ -219,6 +249,13 @@ export class Field {
  }
  h.group.position.set(a.x,a.y||0,a.z);h.group.rotation.y=-(a.yaw||0)
  pose(h,a,dt,tm)
+ if(h.guard){
+  const raised=guarding(a)
+  h.guard.scale.set(raised?1.72:1.25,raised?a.eye+.42:1.4,1)
+  h.guard.scale.y*=1.79
+  h.guard.position.set(raised?0:.45,raised?.07:-.36,-.22-.4*a.kick)
+  h.guard.rotation.set(0,raised?.16:-.72,raised?0:-.3)
+ }
  }
  this.weather(tm,g.point||points[0],g.owner===-1?colors[2]:colors[g.owner^g.me.faction])
  this.arcade.draw(state,c,dt,!!replay)
@@ -262,7 +299,12 @@ export class Field {
    mesh.position.z+=pulse*.064;mesh.rotation.z-=pulse*.097
   }
  }
- v.flash.visible=!w.melee&&k>.51;this.flashLamp.intensity=!w.melee&&k>.51?.59:0
+ if(w.shield){
+  mesh.position.set(.37*hip,-.245*hip+.009*bob-.22*reload-.26*tuck,-.61-.21*k)
+  mesh.rotation.set(-.2*hip+.12*k,.58*hip,-.17*hip-.55*reload,'YXZ')
+ }
+ v.flash.visible=!w.melee&&!w.shield&&k>.51;this.flashLamp.intensity=v.flash.visible?.59:0
+ this.flashLamp.color.setHex(w.laser?0x55ffff:0xffaa33)
  this.flashLamp.position.set(.02,-.137,-.818)
  r.clearDepth();r.render(this.viewmodel,this.eye)
  }
