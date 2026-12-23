@@ -69,15 +69,15 @@ export function handBlade(id,m){
  b.finish(root,false)
  return {root,sleeve,cuff,flash:new T.Group(),ticks:new T.Group(),aimFov:61}
 }
-export function swing(a){
- if(!a.kick)return 0
- const contact=a.heavy?.4:.26,u=1-a.kick
+export function swing(a,kick=a.kick){
+ if(!kick)return 0
+ const contact=a.heavy?.4:.26,u=1-kick
  if(u<contact*.55)return -.21*sin(PI*u/(contact*1.1))
  if(u<contact+.17)return -.21+1.21*(.5-.5*cos(PI*(u-contact*.55)/(contact*.45+.17)))
  return .5+.5*cos(PI*(u-contact-.17)/(.83-contact))
 }
-export function wield(mesh,p,tm,spr,bob,aspect){
- const k=swing(p),stab=p.weapon===10,heavy=p.heavy
+export function wield(mesh,p,tm,spr,bob,aspect,kick=p.kick){
+ const k=swing(p,kick),stab=p.weapon===10,heavy=p.heavy
  const scale=p.weapon===8?.78:p.weapon===9?.88:.84
  mesh.scale.setScalar(scale)
  mesh.position.set((.34-(stab?.17:.54)*k)*aspect,-.211+.012*bob+.005*sin(tm*3)-.025*spr-.033*k,-.535-(stab?.46:.08)*k)

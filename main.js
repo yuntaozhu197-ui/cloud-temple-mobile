@@ -104,7 +104,10 @@ function event(type,d){
  if(type==='puff')field.arcade.burst(d)
  if(type==='toss'&&d.a===match.me)field.toss=.42
  if(type==='damage'){
- if(match.duel)field.clash(d)
+ if(match.duel){
+  field.clash(d)
+  if(d.a!==match.me&&d.t!==match.me)audio.play('nearClash',d,match.me)
+ }
  if(d.t===match.me)event('hurt',d.a)
  if(d.a===match.me)event('hit',d)
  return

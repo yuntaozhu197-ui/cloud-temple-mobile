@@ -30,6 +30,7 @@ export class HUD{
  this.clear()
  }
  clear(){
+ this.contacts=[]
  this.revenge=null;this.medal=null;this.feed=[];this.damage=[];this.kill=null;this.hit=null;this.killer=null;this.map=null
  }
  resize(width=innerWidth,height=innerHeight,turn=0){
@@ -55,9 +56,17 @@ export class HUD{
  if(d.a.id===g.me.id)this.kill={...d,time:t}
  if(d.t.id===g.me.id)this.killer=d.a
  }
- if(type==='hit')this.hit={...d,time:t,lethal:d.lethal||d.t?.hp<=0}
+ if(type==='hit'){
+  this.hit={...d,time:t,lethal:d.lethal??(d.t?.hp<=0)}
+  if(g.duel){
+   const now=performance.now(),q=d.t,prev=this.contacts.at(-1)
+   const group=prev&&now-prev.at<35?prev.group:now
+   this.contacts.push({at:now,group,x:q.x,y:q.y+q.eye*.83,z:q.z,dmg:d.dmg,heavy:d.heavy,lethal:this.hit.lethal})
+   if(this.contacts.length>12)this.contacts.shift()
+  }
+ }
  if(type==='hurt')this.damage.push({time:t,ang:Math.atan2(d.x-g.me.x,g.me.z-d.z)})
- if(type==='spawn'&&(!d||d.id===g.me.id)){this.damage=[];this.hit=this.kill=this.killer=null}
+ if(type==='spawn'&&(!d||d.id===g.me.id)){this.contacts=[];this.damage=[];this.hit=this.kill=this.killer=null}
  }
  radarMap({walls,stairs,id,tunnels,lifts}){
  if(this.map)return this.map
@@ -309,7 +318,67 @@ export class HUD{
   box(X-28,Y-110,56,26,'#081622bb')
   text(w.scope+'×',X,Y-96,20,'#fff4c3','center',num)
  }
- if(this.hit&&t-this.hit.time<.26){
+ if(g.duel&&this.contacts.length){
+  const now=performance.now(),tint='#'+w.color.toString(16).padStart(6,'0')
+  this.contacts=this.contacts.filter(h=>now-h.at<720)
+  const last=this.contacts.at(-1),labels=[]
+  let count=0,lethal=0
+  for(const h of this.contacts){
+   if(h.group===last.group){count++;if(h.lethal)lethal++}
+   const age=now-h.at,q=project(h.x,h.y,h.z)
+   const x=q.behind?X:clamp(q.x,62,W-62),y=q.behind?Y:clamp(q.y,123,H-110)
+   const tone=h.lethal?'#ff653c':h.heavy?'#ffd456':tint
+   if(age<240&&!q.behind){
+    const f=age/240,r=(h.heavy?104:76)*(1-(1-f)**3)
+    c.save();c.translate(x,y);c.globalAlpha=1-f*f
+    c.rotate(w===guns[10]?1.36:-.52)
+    c.scale(h.heavy?1.22:1,1)
+    for(let i=0;i<12;i++){
+     c.rotate(PI/6)
+     const len=(i%3===0?1.14:i%2?.53:.76),u=r*len
+     const start=u*f*.93
+     path(c,i%3?tone:white,start,-(1-f)*4,u+15*(1-f),0,start,(1-f)*4)
+    }
+    if(f<.64){
+     const l=(1-f)*92
+     path(c,white,-l,0,0,-5,l,0,0,5)
+    }
+    c.restore()
+   }
+   // Keep individual numbers readable when one swing catches several targets.
+   const u=clamp(x+(x>X?-1:1)*47,70,W-70)
+   let v=clamp(y-38-78*Math.sqrt(age/720),129,H-126)
+   if(Math.abs(u-X)<90&&Math.abs(v-Y)<65)v=Y-80
+   for(const a of labels)if(abs(u-a.u)<74&&abs(v-a.v)<32)v=a.v+34
+   labels.push({u,v})
+   c.save();c.globalAlpha=clamp((720-age)/270)
+   c.font='italic 900 '+((h.heavy?38:32)+12*clamp(1-age/138))+'px'+num
+   c.textAlign='center';c.textBaseline='middle';c.lineWidth=6;c.lineJoin='round'
+   c.strokeStyle='#101327';c.strokeText(h.dmg,u,v)
+   c.fillStyle=h.lethal?'#ff8651':h.heavy?gold:white;c.fillText(h.dmg,u,v);c.restore()
+  }
+  if(last&&now-last.at<480){
+   const age=now-last.at,ink=lethal?'#ff623a':last.heavy?gold:tint
+   const radius=8+14*clamp(1-age/108)**2
+   c.save();c.globalAlpha=clamp((480-age)/152)
+   c.translate(X,Y);c.rotate(PI/4)
+   for(let i=0;i<4;i++){
+    c.rotate(PI/2)
+    line(radius,0,radius+16,0,'#081426',7)
+    line(radius,0,radius+16,0,ink,4)
+    line(radius,0,radius+7,0,white,2)
+   }
+   c.rotate(-PI/4)
+   const label=lethal&&lethal<count?'命中 '+count+' · 击杀 '+lethal:
+    (last.heavy?'重击':'')+(lethal?'击杀':'命中')+(count>1?' × '+count:'')
+   const wide=label.length*10+14
+   path(c,'#080f20ed',-wide,35,wide,35,wide-6,64,-wide-6,64)
+   line(-wide,35,wide,35,ink,2)
+   text(label,0,50,19,ink)
+   c.restore()
+  }
+ }
+ if(!g.duel&&this.hit&&t-this.hit.time<.26){
  let k=this.hit;c.save();c.translate(X,Y);c.rotate(PI/4)
  for(let i=0;i<4;i++){c.rotate(PI/2);line(7,0,16,0,k.lethal?red:k.head?gold:white,2.5)}c.restore()
  text(k.dmg,X+32,Y-21-35*(t-k.time),17,k.head?gold:white,'left',num)

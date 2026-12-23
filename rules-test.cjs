@@ -567,7 +567,9 @@ console.log('PASS wing flank through both tunnels to every capture zone')
 {
  const arena=api.exports.arenaFor(5)
  const duel=id=>{
-  const g=new Match(()=>{},arena)
+  const impacts=[]
+  const g=new Match((type,d)=>{if(type==='damage')impacts.push({...d})},arena)
+  g.impacts=impacts
   g.start(id,1);g.bot=()=>{}
   assert(g.actors.every(a=>a.weapon>=7&&!a.frag&&!a.smoke&&!a.mag))
   Object.assign(g.me,{x:0,z:0,cool:0,pass:0})
@@ -587,12 +589,14 @@ console.log('PASS wing flank through both tunnels to every capture zone')
   advance(g,Math.ceil(w.gap*hz))
   assert.equal(b.hp,100-w.dmg)
   assert.equal(g.actors[5].hp,id===10?100:100-w.dmg)
+  assert(g.impacts.length===(id===10?1:2)&&g.impacts.every(e=>!e.heavy&&!e.lethal))
   for(let i of [1,6,7])assert.equal(g.actors[i].hp,100)
   assert(!a.aim&&!a.reload&&!g.items.length)
   b.hp=100
   advance(g,1,{...idle,heavy:true})
   advance(g,hz)
   assert(b.dead&&g.score[0]===(id===10?1:2))
+  assert(g.impacts.at(-1).heavy&&g.impacts.at(-1).lethal)
   g.spawn(a);assert(a.weapon===id&&!a.frag&&!a.smoke)
  }
  const block=duel(8)
@@ -603,6 +607,27 @@ console.log('PASS wing flank through both tunnels to every capture zone')
  const dodge=duel(7)
  advance(dodge,1,{...idle,heavy:true});dodge.actors[4].z=-5;advance(dodge,hz)
  assert.equal(dodge.actors[4].hp,100)
+ assert.equal(dodge.impacts.length+block.impacts.length,0)
+ // Face a stationary scythe user at the edge of a heavy sweep. Dodge and punish.
+ for(const hz of [60,90]){
+  const spar=new Match(()=>{},arena)
+  spar.start(8,3)
+  const player=spar.me,bot=spar.actors[4]
+  for(const a of spar.actors)if(a!==player&&a!==bot)a.dead=5
+  Object.assign(player,{x:0,z:0,yaw:0,pass:0,cool:0})
+  Object.assign(bot,{x:0,z:-4.22,yaw:Math.PI,pass:0,cool:0,weapon:7})
+  let nearest=Infinity,escaped=false,counter=false
+  for(let i=0;i<1.35*hz;i++){
+   spar.update(1/hz,{...idle,heavy:i===0})
+   const distance=Math.hypot(bot.x,bot.z)
+   if(player.wind>0){
+    nearest=Math.min(nearest,distance)
+    if(distance>guns[8].range+.32&&nearest<guns[8].range+.32)escaped=true
+   }else if(player.hp<100&&player.cool>0)counter=true
+  }
+  assert(escaped&&bot.hp===100&&counter,'elite should evade a scythe swing and attack during recovery')
+ }
+ console.log('PASS elite footwork: enter range, retreat, evade, counter at 60 and 90 Hz')
  const end=duel(8);end.score[0]=29
  advance(end,1,{...idle,heavy:true});advance(end,hz)
  assert(end.done&&end.score[0]===30)

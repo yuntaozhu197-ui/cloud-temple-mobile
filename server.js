@@ -83,7 +83,7 @@ function prepare(r){
  const E=r.events
  switch(type){
  case 'shot':E.push([0,d.a.id,pack(d.end.x),pack(d.end.y),pack(d.end.z),!!d.victim]);break
- case 'damage':E.push([1,d.a.id,d.t.id,d.dmg,d.head]);break
+ case 'damage':E.push([1,d.a.id,d.t.id,d.dmg,d.head,+!!d.heavy|+d.lethal<<1]);break
  case 'kill':E.push([2,d.a.id,d.t.id,d.head,d.streak,+d.revenge,d.cause]);break
  case 'puff':E.push([4,d.a.id,pack(d.x),pack(d.y),pack(d.z),d.kind]);break
  case 'spawn':E.push([3,d.id]);break

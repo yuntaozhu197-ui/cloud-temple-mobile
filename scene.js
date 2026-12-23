@@ -64,6 +64,7 @@ export class Field {
  }
  dress(){
   this.viewer=-1
+  this.contact=null
   for(const a of this.match.actors){
    const old=this.cast[a.slot]
    let h=old
@@ -79,7 +80,7 @@ export class Field {
     }
     this.scene.add(h.group)
    }
-   h.x=null;h.flash=0
+   h.x=null;h.flash=0;h.hitAt=-Infinity;h.uniform.emissive.setHex(0)
    for(const m of h.mats){
     if(m.transparent!==!a.team){m.transparent=!a.team;m.needsUpdate=true}
     m.opacity=1;m.depthWrite=true
@@ -105,14 +106,21 @@ export class Field {
  add(mesh,loc,t,vel){
  mesh.position.copy(loc);this.scene.add(mesh);this.fx.push({mesh,t,vel})
  }
- clash({a,t}){
-  if(this.match.me.dead||this.fx.length>135)return
+ clash({a,t,heavy,lethal}){
+  if(this.match.me.dead)return
+  const own=a===this.match.me,now=performance.now()
+  if(own){
+   this.contact={at:now,heavy,kick:a.kick}
+   const h=this.cast[t.slot]
+   if(h){h.hitAt=now;h.impact=lethal?0xff5332:heavy?0xffad43:0xffecd2}
+  }
+  if(t===this.match.me||this.fx.length>135)return
   const origin=V(t.x,t.y+t.eye*.78,t.z)
   if(origin.distanceToSquared(this.camera.position)>240)return
   origin.addScaledVector(V(a.x-t.x,0,a.z-t.z).normalize(),.41)
-  for(let j=0;j<(this.quality===0?4:9);j++){
-   const f=this.effect('spray');f.scale.setScalar(j?.13:.62)
-   this.add(f,origin,j?.16:.084,V(R(-3.7,3.7),R(-1.3,4.9),R(-3.7,3.7)))
+  for(let j=0;j<(this.quality===0?5:10);j++){
+   const f=this.effect('spray');f.scale.setScalar((j?.2:.87)*(heavy?1.36:1))
+   this.add(f,origin,j?.23:.117,V(R(-3.7,3.7),R(-1.3,4.9),R(-3.7,3.7)))
   }
  }
  shot({a,end,src,dir,victim,pelletEnds}){
@@ -161,6 +169,8 @@ export class Field {
  const g=this.match,r=this.renderer,c=this.camera
  if(!g.me)return
  const replay=this.playback=this.replay.view(g),state=replay||g,p=state.me,aim=clamp(p.aim||0),tm=state.time||0
+ const now=performance.now()
+ if(replay||p.dead)this.contact=null
  if(this.viewer!==p.id){
   this.viewer=p.id;this.active=-1
   for(const h of this.cast)if(h)h.x=null
@@ -193,6 +203,11 @@ export class Field {
  for(let a of state.actors){
  if(!a||a===p)continue
  let h=this.meshes[a.id]=this.cast[a.slot],v=a.dead?clamp((3-a.dead)*3):0
+ if(g.duel&&a.team&&h.hitAt!==-Infinity){
+  const fade=replay?0:clamp(1-(now-h.hitAt)/165)
+  h.uniform.emissive.setHex(h.impact).multiplyScalar(fade*.83)
+  if(!fade)h.hitAt=-Infinity
+ }
  h.group.visible=(v===0||a.dead>1.82)&&Math.hypot(a.x-p.x,a.z-p.z)>(a.team!==p.team?.45:1.36)
  this.ball.center.set(a.x,a.y+1,a.z)
  if(!h.group.visible||!this.bounds.intersectsSphere(this.ball)){h.group.visible=false;h.x=null;continue}
@@ -231,7 +246,22 @@ export class Field {
  -.094+.056*hip+.041*k+.063*reload)
  mesh.rotation.set(.018*hip+(.014+.043*hip)*k-.1*spr+.28*reload,.124*hip+.016*bob*hip+.46*spr-.155*reload,
  -.04*hip-.42*tuck-.33*skid*hip-.75*reload+.195*spr-.019*cos(step)*motion*hip,'YXZ')
- if(w.melee)wield(mesh,p,tm,spr,bob,aspectMul)
+ if(w.melee){
+  const impact=this.contact,age=impact?now-impact.at:Infinity
+  // Hold only the viewmodel at contact. Input, camera and combat clocks keep running.
+  let kick=p.kick
+  if(age<150){
+   const hold=impact.heavy?62:39
+   if(impact.kick<=.81&&kick<=impact.kick&&kick>.08&&impact.heavy===p.heavy){
+    kick+=(impact.kick-kick)*clamp(1-(age-hold)/74)
+   }
+  }
+  wield(mesh,p,tm,spr,bob,aspectMul,kick)
+  if(age<150){
+   const pulse=sin(age*.044)*clamp(1-age/150)*(impact.heavy?1.35:1)
+   mesh.position.z+=pulse*.064;mesh.rotation.z-=pulse*.097
+  }
+ }
  v.flash.visible=!w.melee&&k>.51;this.flashLamp.intensity=!w.melee&&k>.51?.59:0
  this.flashLamp.position.set(.02,-.137,-.818)
  r.clearDepth();r.render(this.viewmodel,this.eye)

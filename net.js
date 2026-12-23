@@ -120,7 +120,7 @@ export class Net{
  let end=V(j/100,k/100,l/100),src=V(a.x,a.y+a.eye,a.z)
  g.event('shot',{a,end,src,dir:end.clone().sub(src).normalize(),victim:m})
  }
- if(type===1)g.event('damage',{a,t:this.id(j),dmg:k,head:l})
+ if(type===1)g.event('damage',{a,t:this.id(j),dmg:k,head:l,heavy:!!(m&1),lethal:m==null?this.id(j).hp<=0:!!(m&2)})
  if(type===2)g.event('kill',{a,t:this.id(j),head:k,streak:l,revenge:!!m,cause:extra})
  if(type===3)g.event('spawn',a)
  if(type===4)g.event('puff',{a,x:j/100,y:k/100,z:l/100,kind:m})

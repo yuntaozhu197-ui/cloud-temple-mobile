@@ -9,7 +9,7 @@ export class Sound{
  const noise=this.noiseBuffer=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate),data=noise.getChannelData(0)
  for(let n=0;n<data.length;n++)data[n]=Math.random()*2-1
  }
- if(this.ctx.state==='suspended')this.ctx.resume()
+ if(this.ctx.state==='suspended'||this.ctx.state==='interrupted')this.ctx.resume()
  }catch(e){}
  }
  volume(value,music=.24){
@@ -72,8 +72,46 @@ export class Sound{
  a.start(t);a.stop(t+len)
  }
  tap(){this.sound(638,.087,.133,0,890);this.sound(4100,.07,.11,0,230,true)}
+ bladeHit(d,p,near){
+  const c=this.ctx
+  if(!c||!this.out.gain.value)return
+  // One impact per swing, even when the scythe damages several targets.
+  const now=c.currentTime
+  if(near){
+   if(now-(this.lastImpact??-1)<.14||now-(this.lastNear??-1)<.085)return
+   const x=d.t.x-p.x,z=d.t.z-p.z,r=hypot(x,z)
+   if(r>8)return
+   this.lastNear=now
+   const pan=(x*Math.cos(p.yaw)+z*Math.sin(p.yaw))/Math.max(1,r)
+   this.sound(1600,.16,.13/(1+r*.32),0,175,true,pan)
+   return
+  }
+  if(now-(this.lastImpact??-1)<.05)return
+  this.lastImpact=now
+  const s=this.sound.bind(this),heavy=d.heavy
+  // A low strike and a midrange transient keep hits audible on small speakers.
+  s(heavy?205:275,heavy?.32:.21,.52,0,heavy?49:76)
+  s(920,.126,.59,.003,208,true)
+  s(610,.097,.19,.008,195)
+  if(heavy){s(118,.41,.35,.036,41);s(4400,.27,.32,.017,440,true)}
+  switch(p.weapon){
+   case 7:
+    s(2850,.119,.19,0,780);s(690,.24,.19,.016,1280)
+    s(1530,.23,.11,.043,1810);break
+   case 8:
+    s(306,.32,.39,.008,63);s(1260,.48,.21,.012,1100)
+    s(2529,.39,.105,.011,2410);s(5600,.24,.29,.019,290,true);break
+   case 9:
+    s(7600,.147,.52,0,580,true);s(1810,.18,.15,.008,1440)
+    s(3430,.12,.09,.012,2760);break
+   case 10:
+    s(3890,.065,.17,0,1630);s(1220,.127,.21,.015,1010)
+    s(4300,.086,.26,.012,740,true);break
+  }
+ }
  play(type,d,p){
  const s=this.sound.bind(this)
+ if(type==='nearClash'||type==='hit'&&p.weapon>=7)return this.bladeHit(d,p,type==='nearClash')
  if(type==='slide'&&d===p){s(2400,.56,.36,0,130,true);s(122,.46,.18,0,37)}
  else if(type==='medal'){this.fanfare(d)}
  else if(type==='revenge'){s(326,.24,.24,0,900);s(1370,.41,.19,.09,2130)}
@@ -88,9 +126,9 @@ export class Sound{
  let a=d.a,dx=a.x-p.x,dz=a.z-p.z,r=hypot(dx,dz),pan=r?(dx*Math.cos(p.yaw)+dz*Math.sin(p.yaw))/r:0,v=a===p?1:.29/(1+r*.068),q=a.weapon
  if(q>=7){
   const f=[540,145,320,790][q-7]
-  s(f*5,.24,.52*v,0,210,true,pan);s(f,.29,.17*v,.014,f*.29,false,pan)
-  if(q===7)s(134,.37,.15*v,.016,510,false,pan)
-  if(q===8)s(92,.42,.31*v,.04,37,false,pan)
+  s(f*6,.29,.32*v,0,210,true,pan);s(f,.24,.10*v,.014,f*.29,false,pan)
+  if(q===7)s(134,.37,.11*v,.016,510,false,pan)
+  if(q===8)s(92,.42,.13*v,.04,37,false,pan)
   return
  }
  if(q===6){s(169,.34,.72*v,0,39,false,pan);s(5600,.24,1.28*v,0,360,true,pan);s(920,.38,.57*v,.034,96,true,pan);s(3200,.14,.25*v,.38,670,true,pan);s(590,.08,.15*v,.48,130,false,pan);return}
@@ -99,9 +137,15 @@ export class Sound{
  s(q?8700:6300,q?.145:.195,1.15*v,0,710,true,pan)
  s(1350,.37,.65*v,.015,110,true,pan)
  if(a===p)s(3400,.069,.13,.06,1200,true)
- }else if(type==='hit'){if(p.weapon>=7){s(168,.19,.51,0,56);s(2400,.32,.14,.025,1240)}s(1364,.061,.11,0,795);s(5800,.055,.17,0,3900,true)}
+ }else if(type==='hit'){s(1364,.061,.11,0,795);s(5800,.055,.17,0,3900,true)}
  else if(type==='hurt'){s(144,.29,.33,0,42);s(2300,.21,.49,0,440,true)}
- else if(type==='kill'&&d.a===p){s(710,.13,.24,0,815);s(985,.29,.21,.083,1380)}
+ else if(type==='kill'&&d.a===p){
+  if(p.weapon>=7&&this.ctx){
+   if(this.ctx.currentTime-(this.lastFinish??-1)<.055)return
+   this.lastFinish=this.ctx.currentTime
+   s(855,.24,.26,.078,910);s(1360,.39,.22,.158,1440);s(2730,.29,.055,.163,2880)
+  }else{s(710,.13,.24,0,815);s(985,.29,.21,.083,1380)}
+ }
  else if(type==='reload'||type==='ready'){
  s(3400,.142,.29,0,664,true);s(236,.075,.12,.03,171);s(5400,.093,.25,.14,1550,true)
  }else if(type==='zone'||type==='captured'){

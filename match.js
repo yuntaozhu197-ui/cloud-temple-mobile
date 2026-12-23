@@ -213,7 +213,7 @@ export class Match{
  t.nemesis=a.id
  this.event('kill',{a,t,head,revenge,cause,streak:a.streak})
  }
- this.event('damage',{a,t,dmg,head})
+ this.event('damage',{a,t,dmg,head,heavy:this.duel&&a.heavy,lethal:!t.hp})
  
  }
  human(a,c,dt,visualOnly=false){
