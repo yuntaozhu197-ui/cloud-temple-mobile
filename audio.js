@@ -1,17 +1,45 @@
 import {hypot,clamp} from './art.js'
 import {guns} from './weapons.js'
+import killOgg from './kill.ogg'
+import killMp3 from './kill.mp3'
 export class Sound{
  setup(){
  try{
  if(!this.ctx){
  let ctx=this.ctx=new AudioContext()
  this.out=ctx.createGain();this.out.gain.value=.6;this.out.connect(ctx.destination)
+ // Pre-decode once on the first user gesture, including in the standalone HTML.
+ this.killReady=this.decodeKill(ctx)
  this.music=ctx.createGain();this.music.gain.value=0;this.music.connect(this.out)
  const noise=this.noiseBuffer=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate),data=noise.getChannelData(0)
  for(let n=0;n<data.length;n++)data[n]=Math.random()*2-1
  }
  if(this.ctx.state==='suspended'||this.ctx.state==='interrupted')this.ctx.resume()
  }catch(e){}
+ }
+ async decodeKill(ctx){
+  for(const bytes of [killOgg,killMp3]){
+   try{
+    this.killBuffer=await ctx.decodeAudioData(bytes.slice().buffer)
+    return
+   }catch{}
+  }
+  console.warn('无法解码击杀音效')
+ }
+ playKill(){
+  const ctx=this.ctx
+  if(!ctx||!this.out.gain.value||ctx.currentTime-(this.lastKill??-1)<.055)return
+  // One cue per blast, even if several targets fall in the same frame.
+  this.lastKill=ctx.currentTime
+  const start=()=>{
+   if(!this.killBuffer||!this.out.gain.value)return
+   const source=ctx.createBufferSource()
+   source.buffer=this.killBuffer
+   source.connect(this.out)
+   source.start()
+  }
+  if(this.killBuffer)start()
+  else this.killReady.then(start)
  }
  volume(value,music=.24){
  this.musicLevel=music
@@ -145,14 +173,14 @@ export class Sound{
  s(q?8700:6300,q?.145:.195,1.15*v,0,710,true,pan)
  s(1350,.37,.65*v,.015,110,true,pan)
  if(a===p)s(3400,.069,.13,.06,1200,true)
- }else if(type==='hit'){s(1364,.061,.11,0,795);s(5800,.055,.17,0,3900,true)}
+ }else if(type==='hit'&&!d.lethal){s(1364,.061,.11,0,795);s(5800,.055,.17,0,3900,true)}
  else if(type==='hurt'){s(144,.29,.33,0,42);s(2300,.21,.49,0,440,true)}
  else if(type==='kill'&&d.a===p){
   if(guns[p.weapon].melee&&this.ctx){
    if(this.ctx.currentTime-(this.lastFinish??-1)<.055)return
    this.lastFinish=this.ctx.currentTime
    s(855,.24,.26,.078,910);s(1360,.39,.22,.158,1440);s(2730,.29,.055,.163,2880)
-  }else{s(710,.13,.24,0,815);s(985,.29,.21,.083,1380)}
+  }else this.playKill()
  }
  else if(type==='reload'||type==='ready'){
  s(3400,.142,.29,0,664,true);s(236,.075,.12,.03,171);s(5400,.093,.25,.14,1550,true)
