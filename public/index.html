@@ -94,7 +94,6 @@ section .primary,section .secondary{width:100%;min-height:49px;margin-top:15px}
 .bar{position:relative;background:#07112f;border-radius:2px;overflow:hidden;margin-top:.3em;height:1em}
 .bar i{display:block;height:100%;background:#27d7aa}
 .bar span{position:absolute;inset:0;text-align:center;font:900 .8em/1.25 Arial}
-.xp{height:.32em}.xp i{background:#65caff}
 .score,#toast,#boss,#hint{position:absolute;left:50%;transform:translateX(-50%);text-align:center}
 .score{top:3%;display:grid;gap:.3em}.score strong{font:900 2em/1.1 Arial;letter-spacing:.04em}.score small{font-weight:bold}
 #boss{top:13%;width:min(350px,50vw)}#boss .bar{height:.55em}#bosslife{background:#ff446d}
@@ -303,6 +302,53 @@ main{width:28em}
 #kit{gap:2px;max-width:94vw}
 #kit .tile{width:2.35em;height:2.35em}
 }
+
+/* Keep the upgrade readout next to health, independent of the ultimate. */
+.pilotHUD{position:absolute;left:2%;top:3%;width:clamp(266px,19.6em,440px);display:grid;gap:4px;align-items:start}
+.pilotHUD .vitals,.pilotHUD #objective{position:static}
+.pilotHUD #objective{justify-self:start}
+.pilotHUD .status{flex:1}
+.pilotHUD #face{width:3.25em;height:3.25em}
+#skillMeter{--crystal:#72e6ff;background:linear-gradient(110deg,#06132bf5,#091b35e6);border-radius:.48em;padding:.45em .69em .55em;font:700 max(12px,.84em)/1.25 "Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+.xpReadout,.xpReadout b{display:flex;align-items:center;gap:.39em}
+.xpReadout{justify-content:space-between;white-space:nowrap}
+.xpReadout b{color:var(--crystal)}
+.xpReadout svg{height:1.18em;width:.9em;filter:drop-shadow(0 0 4px #58e6ff55)}
+#xpValue{color:white;font:800 1.04em Arial}
+#xpBank{color:var(--crystal);font:700 .94em Arial}
+#pickTime{color:#dfedff}
+#xpTrack{position:relative;height:.58em;margin-top:.44em;border-radius:3px;background:#263d59;overflow:hidden}
+#xpTrack:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),#08193782 calc(10% - 1px) 10%)}
+#xp{display:block;height:100%;width:0;background:linear-gradient(95deg,#168cff,var(--crystal));box-shadow:inset -2px 0 #edffff}
+#skillMeter.charged{--crystal:#ffe68a}
+.charged #xp{background:linear-gradient(95deg,#ff9f39,var(--crystal))}
+.charged #pickTime{color:var(--crystal)}
+@media(min-aspect-ratio:9/10) and (max-width:975px){
+ .pilotHUD{width:clamp(237px,32vw,290px);font-size:13px}
+ #skillMeter{font-size:11px}
+ #boss{width:30vw}
+}
+@media(max-aspect-ratio:9/10),(max-width:607px){
+ #hud{display:flex;flex-direction:column;align-items:flex-start;padding:3vh 2vw 0;gap:4px;font-size:clamp(12px,3.5vw,16px)}
+ .pilotHUD{position:static;width:100%}
+ .pilotHUD .vitals{width:43vw;padding:.4em;gap:.45em}
+ .pilotHUD #face{width:2.9em;height:2.9em}
+ .pilotHUD .status{white-space:nowrap}
+ #skillMeter{width:100%;font-size:max(12px,.88em)}
+ #hud .score{left:59%;font-size:.93em}
+ #hud .score strong{font-size:1.52em}
+ #hud #kit,#hud #boss{position:static;transform:none}
+ #hud #kit{order:1;flex-wrap:wrap;font-size:clamp(10px,2.8vw,13px)}
+ #hud #boss{order:2;align-self:center;width:65vw}
+ #hud #chain{font-size:1em}
+ #hud #toast{position:static;transform:none;order:3;align-self:center;font-size:1.13em;margin-top:2vh}
+ #hud #chain{top:calc(3% + 8.15em)}
+}
+@media(max-height:520px) and (min-width:608px){
+ .pilotHUD{font-size:12px;gap:2px}
+ .pilotHUD #face{width:2.65em;height:2.65em}
+ #skillMeter{padding:.32em .59em .42em;font-size:11px}
+}
 #showroom{--span:min(27vw,34vh);position:absolute;right:1%;bottom:3%;width:var(--span);height:var(--span);isolation:isolate}
 #turntable{position:absolute;inset:0;cursor:pointer;touch-action:none}
 #turntable #world{inset:0;filter:drop-shadow(0 5px 6px #080b2440)}
@@ -414,10 +460,17 @@ background:radial-gradient(ellipse 39% 93% at var(--focus) 51%,color-mix(in srgb
 <body>
 <div id="arena" hidden><canvas id="floor"></canvas><canvas id="world"></canvas><canvas id="fx"></canvas>
 <div id="hud">
-<div class="vitals"><div id="face"></div><div class="status"><div><b id="who"></b> <small id="lv"></small></div><div class="bar"><i id="hp"></i><span id="life"></span></div><div class="bar xp"><i id="xp"></i></div></div></div>
+<div class="pilotHUD">
+<div class="vitals"><div id="face"></div><div class="status"><div><b id="who"></b> <small id="lv"></small></div><div class="bar"><i id="hp"></i><span id="life"></span></div></div></div>
+<div id="skillMeter">
+<div class="xpReadout"><b><svg viewBox="0 0 16 22" aria-hidden="true"><path fill="currentColor" d="M8 0 16 9 8 22 0 9Z"/><path fill="#fff" d="M8 2 2 9 6 9Z"/><path fill="#04558f" d="M6 9 8 20 14 9Z" opacity=".6"/></svg>蓝晶 <span id="xpValue"></span><small id="xpBank"></small></b><span id="pickTime"></span></div>
+<div id="xpTrack" role="progressbar" aria-label="蓝晶升级经验" aria-valuemin="0"><i id="xp"></i></div>
+</div>
+<div id="objective"></div>
+</div>
 <div class="score"><strong id="clock"></strong><small id="count"></small></div>
 <div id="boss"><strong>失控主机 · 利维坦</strong><div class="bar"><i id="bosslife"></i></div></div>
-<div id="chain"></div><div id="contract"></div><div id="objective"></div><div id="tagbar"></div><div id="kit"></div><div id="toast"></div><div id="hint"></div><div id="stick"><i></i></div>
+<div id="chain"></div><div id="contract"></div><div id="tagbar"></div><div id="kit"></div><div id="toast"></div><div id="hint"></div><div id="stick"><i></i></div>
 </div>
 <div id="cut"><div id="aPic"></div><div id="bPic"></div><strong id="cutName"></strong></div><div id="combat"><button id="dash"></button><button id="burst"></button></div>
 </div>
@@ -2289,13 +2342,35 @@ function cutin(){
  $('cutName').textContent=mixLabel()
  $('cut').className='';void $('cut').offsetWidth;$('cut').className='fired'
 }
+function drawSkillMeter(){
+ // Use XP points, since crystal values and pickup bonuses can differ.
+ let earned=floor(g.xp),shown=min(earned,g.need),extra=earned-shown,full=shown===g.need
+ let at=nextSkillTime(),seconds=ceil(max(0,at-g.time))
+ let action=save.auto?'自动升级':'选技能',hint
+ if(g.victory)hint='战斗结算中'
+ else if(mode==='choice')hint='请选择技能'
+ else if(towerPickLocked()||(mission===9&&g.round%5!==0&&at>g.limit-2.5))hint=full?'已满 · 下层升级':'还差 '+(g.need-shown)+' 点 · 下层保留'
+ else if(full)hint=seconds?seconds+' 秒后'+action:'可'+action
+ else hint='还差 '+(g.need-shown)+' 点'+(seconds?' · '+(save.auto?'升级':'选技')+'冷却 '+seconds+'秒':action)
+ label('xpValue',shown+' / '+g.need)
+ label('xpBank',extra?'+'+extra:'')
+ label('pickTime',hint)
+ let meter=$('skillMeter'),track=$('xpTrack'),fill=$('xp')
+ meter.classList.toggle('charged',full)
+ let value=String(shown),limit=String(g.need)
+ if(track.getAttribute('aria-valuemax')!==limit)track.setAttribute('aria-valuemax',limit)
+ if(track.getAttribute('aria-valuenow')!==value)track.setAttribute('aria-valuenow',value)
+ let width=floor(min(g.xp/g.need,1)*1000)/10+'%'
+ if(fill.style.width!==width)fill.style.width=width
+}
 function hud(){
  campaignHUD()
  $('chain').hidden=g.combo<6&&g.fever<=g.time
  label('chain',g.combo+' 连击'+(g.fever>g.time?'  /  超频':''))
  $('chain').style.color=g.fever>g.time?'#ffdb59':heroes[g.main][5]
- label('clock',timeFmt(g.time));label('count',g.kills+' 击破');label('lv','Lv.'+g.level+(g.xp>=g.need&&g.nextPick>g.time?' · '+ceil(g.nextPick-g.time)+'s':''));label('life',g.hp+' / '+g.max)
- $('hp').style.width=g.hp/g.max*100+'%';$('xp').style.width=min(100,g.xp/g.need*100)+'%'
+ label('clock',timeFmt(g.time));label('count',g.kills+' 击破');label('lv','Lv.'+g.level);label('life',g.hp+' / '+g.max)
+ $('hp').style.width=g.hp/g.max*100+'%'
+ drawSkillMeter()
  $('boss').hidden=!g.boss;if(g.boss)$('bosslife').style.width=max(0,g.boss.hp/g.boss.max*100)+'%'
  $('toast').style.opacity=g.time<g.toast&&g.time>=(g.cutUntil||0)?1:0
  $('swap').classList.toggle('finishNow',g.finishAt>=g.time);label('hint',g.time<8?(innerWidth<650?'拖动移动　·　拾取蓝晶升级':'WASD 或拖动移动　·　空格冲刺　·　拾取蓝晶升级'):g.sub>=0&&g.time<20?(innerWidth<650?'点击头像换人　·　能量充满后点合击':'F 切换主攻　·　Q 释放合击'):'')
@@ -3633,9 +3708,11 @@ function pacing(dt){
  }else g.cell=0
  if(g.boss&&g.boss.hp>0){g.xp+=dt*(mission===8?3.2:.72);addCharge(dt*1.2)}
 }
+// The battle HUD and the upgrade trigger share the same time gates.
+function towerPickLocked(){return mission===9&&g.round%5!==0&&g.limit-g.time<2.5}
+function nextSkillTime(){return max(g.nextPick,g.finishAt||0,g.enderUntil||0)}
 function tryUpgrade(){
- if(mission===9&&g.round%5&&g.limit-g.time<2.5)return
- if(g.time<g.nextPick||g.xp<g.need||g.finishAt>g.time||g.enderUntil>g.time)return
+ if(towerPickLocked()||g.time<nextSkillTime()||g.xp<g.need)return
  g.pickTimes.push(g.time);g.xp-=g.need;g.level++
  g.need=floor(8+g.level*2.5+g.level*g.level*.37)
  g.nextPick=g.time+(g.level<=3?13:g.level<10?16:20)
