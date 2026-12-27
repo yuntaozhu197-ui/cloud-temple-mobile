@@ -2519,14 +2519,9 @@ function cutin(){
 }
 function drawSkillMeter(){
  // Use XP points, since crystal values and pickup bonuses can differ.
- let earned=floor(g.xp),shown=min(earned,g.need),extra=earned-shown,full=shown===g.need
- let at=nextSkillTime(),seconds=ceil(max(0,at-g.time))
- let action=save.auto?'自动升级':'选技能',hint
- if(g.victory)hint='战斗结算中'
- else if(mode==='choice')hint='请选择技能'
- else if(towerPickLocked()||(mission===9&&g.round%5!==0&&at>g.limit-2.5))hint=full?'已满 · 下层升级':'还差 '+(g.need-shown)+' 点 · 下层保留'
- else if(full)hint=seconds?seconds+' 秒后'+action:'可'+action
- else hint='还差 '+(g.need-shown)+' 点'+(seconds?' · '+(save.auto?'升级':'选技')+'冷却 '+seconds+'秒':action)
+ let earned=floor(g.xp+1e-8),shown=min(earned,g.need),extra=earned-shown,full=shown===g.need
+ let action=save.auto?'自动升级':'选技能'
+ let hint=g.victory?'战斗结算中':mode==='choice'?'请选择技能':full?'可'+action:'还差 '+(g.need-shown)+' 点 · '+action
  label('xpValue',shown+' / '+g.need)
  label('xpBank',extra?'+'+extra:'')
  label('pickTime',hint)
@@ -2665,7 +2660,7 @@ function roundClear(){
  g.cleared=g.round
  if(mission<5||mission===5&&g.round===5){finish(true);return}
  let gift=mission===5&&g.tagCount>=3
- g.tagCount=0;g.round++;g.stage=(g.stage+1)%5;g.limit=g.time+(mission===5?80:100);g.victory=null;g.boss=null;g.safe=2;addCharge(15);g.finishAt=-1;g.zones=[];g.nextPick=max(g.nextPick,g.time+6);g.nextTrap=g.time+6;g.lastSwap=g.time;g.rush=g.time+18;g.wave=g.time+12;g.elite=g.time+23
+ g.tagCount=0;g.round++;g.stage=(g.stage+1)%5;g.limit=g.time+(mission===5?80:100);g.victory=null;g.boss=null;g.safe=2;addCharge(15);g.finishAt=-1;g.zones=[];g.nextTrap=g.time+6;g.lastSwap=g.time;g.rush=g.time+18;g.wave=g.time+12;g.elite=g.time+23
  g.jobs=[];g.shots=[];g.fields=[];g.fx=[];g.lines=[];g.loot=[];g.enemies=[]
  if(gift)g.extra+=.12
  changeStage();mode='camp';release();syncAudio()
@@ -3821,19 +3816,18 @@ function pacing(dt){
  }else g.cell=0
  if(g.boss&&g.boss.hp>0){g.xp+=dt*(mission===8?3.2:.72);addCharge(dt*1.2)}
 }
-// The battle HUD and the upgrade trigger share the same time gates.
-function towerPickLocked(){return mission===9&&g.round%5!==0&&g.limit-g.time<2.5}
-function nextSkillTime(){return max(g.nextPick,g.finishAt||0,g.enderUntil||0)}
+// Auto-pick consumes the whole bank. A manual choice pauses the simulation
+// and the click handler processes any remaining levels at the same timestamp.
 function tryUpgrade(){
- if(towerPickLocked()||g.time<nextSkillTime()||g.xp<g.need)return
- g.pickTimes.push(g.time);g.xp-=g.need;g.level++
+ while(mode==='play'&&!g.victory&&g.xp+1e-8>=g.need){
+ g.pickTimes.push(g.time);g.xp=max(0,g.xp-g.need);g.level++
  g.need=floor(8+g.level*2.5+g.level*g.level*.37)
- g.nextPick=g.time+(g.level<=3?13:g.level<10?16:20)
  if(g.level===5||g.level===10){
  for(let i of [g.main,g.sub])g.rank[i]=min(5,g.rank[i]+1)
  syncKit()
  }
  upgrade()
+ }
 }
 function fusionCheck(){
  let before=g.fusions.length
@@ -3906,7 +3900,7 @@ function applyPick(i,auto){
  if(i===12){g.max+=15;heal(35)}
  if(i<7&&g.rank[i]===5){toast('专属觉醒 · '+branch(i)[0]+' '+evolved[i]);flash(heroes[i][5],.22)}
  if(!old&&evolvedMix())toast('合击进化 · '+mixLabel())
- fusionCheck();syncKit();if(!auto){g.safe=max(g.safe,.65);resume()}
+ fusionCheck();syncKit();if(!auto){g.safe=max(g.safe,.65);resume();tryUpgrade();hud()}
 }
 function award(win){
  let unlock=g.mixed&&!save.log[g.pair+'-'+g.mix]
@@ -4004,7 +3998,7 @@ function bossHealth(){
  return bossHP()
 }
 function opening(){
- g.nextPick=10;g.cell=0;g.trail=[];g.burstTimes=[];g.pickTimes=[]
+ g.cell=0;g.trail=[];g.burstTimes=[];g.pickTimes=[]
  setupPaths();freshArsenal()
  if(mission===7){g.stage=floor(random()*5);g.limit=72}
  if(mission===8){g.rank[sel]=min(5,g.rank[sel]+2);g.rank[mate]=min(5,g.rank[mate]+2);g.limit=2}
@@ -4015,7 +4009,7 @@ function opening(){
 let restoring=false
 function checkpoint(){
  if(mission!==9||!storageOK||restoring)return
- const keys='time x y hp max guard main sub stats charge cell rank level xp need kills rolls best round stage limit extra tagCount affinity finishers cast mix mixed fusions relics nextPick lastSwap swaps perfect bounties cleared craft trail usedDoll timers counters tracked siegeAt gunner'.split(' ')
+ const keys='time x y hp max guard main sub stats charge cell rank level xp need kills rolls best round stage limit extra tagCount affinity finishers cast mix mixed fusions relics lastSwap swaps perfect bounties cleared craft trail usedDoll timers counters tracked siegeAt gunner'.split(' ')
  save.climb={plan:[mission,difficulty,mate,trait,sel],paths:pathPick.slice(),links:linkPick.slice(),duo:duoPick,state:JSON.parse(JSON.stringify(Object.fromEntries(keys.map(k=>[k,g[k]]))))}
  save.bestFloor=max(save.bestFloor,g.cleared);persist()
 }
@@ -4028,7 +4022,7 @@ function restoreClimb(){
  while(g.rank.length<7+perks.length)g.rank.push(0)
  if(g.round>1){g.enemies=[];if(g.round%5)openingPack(9+g.round)}
  g.jobs=[];g.fx=[];g.contract=null;g.safe=2;g.nextTrap=g.time+4;g.nextLine=g.time+6;g.spawn=0;g.wave=g.time+8;g.elite=g.time+10;g.rush=g.time+16
- changeStage();g.contract=null;syncKit();toast('继续攀登 · 第 '+g.round+' 层');paint()
+ changeStage();g.contract=null;syncKit();toast('继续攀登 · 第 '+g.round+' 层');tryUpgrade();paint()
 }
 function newRun(){
  configSave()
@@ -4041,7 +4035,7 @@ function climbNext(stage){
  g.round++;g.stage=stage;g.trail.push(stage)
  g.limit=g.time+(mission===7?72:mission===8?2:g.round%5===0?3:17)
  g.jobs=[];g.fx=[];g.bullets=[];g.hazards=[];g.shots=[];g.fields=[];g.zones=[];g.loot=[];g.enemies=[];g.boss=null;g.victory=null;g.safe=2;g.finishAt=-1;g.nextLine=g.time+6
- g.nextTrap=g.time+6;g.lastSwap=g.time;g.rush=g.time+15;g.wave=g.time+9;g.elite=g.time+11;g.tagCount=0;g.spawn=0;g.x=0;g.y=0;g.nextPick=max(g.time+6,g.nextPick)
+ g.nextTrap=g.time+6;g.lastSwap=g.time;g.rush=g.time+15;g.wave=g.time+9;g.elite=g.time+11;g.tagCount=0;g.spawn=0;g.x=0;g.y=0
  if(g.relics.includes(107)){g.extra+=.2;g.rolls+=3}
  if(mission===8){heal(22);g.rank[sel]=min(5,g.rank[sel]+1);g.rank[mate]=min(5,g.rank[mate]+1)}
  changeStage()
@@ -4155,7 +4149,7 @@ function pause(){
  if($('sleep'))$('sleep').onclick=home
 }
 function help(){
- dialog('双星塔 · 指南','<p><b>选角</b>　试装换色，作战部署选搭档、流派和装备。</p><p><b>战斗</b>　WASD 或拖动移动，空格冲刺，F 换人，Q 或 G 合击。Esc 暂停。</p><p><b>连招</b>　冲刺后 0.65 秒内换人触发完美接力。合击后 3.8 秒内换人追加终式。</p><p><b>成长</b>　双武器 3 级进化合击，单件 5 级觉醒。1 / 2 / 3 选技能，R 切换自动推荐。</p><p><b>星塔</b>　暂停返回可续爬，撤离结算会结束攀登。</p><button class="primary" id="ok">返回</button>',true)
+ dialog('双星塔 · 指南','<p><b>选角</b>　试装换色，作战部署选搭档、流派和装备。</p><p><b>战斗</b>　WASD 或拖动移动，空格冲刺，F 换人，Q 或 G 合击。Esc 暂停。</p><p><b>连招</b>　冲刺后 0.65 秒内换人触发完美接力。合击后 3.8 秒内换人追加终式。</p><p><b>成长</b>　蓝晶满条立即升级。双武器 3 级进化合击，单件 5 级觉醒。1 / 2 / 3 选技能，R 切换自动推荐。</p><p><b>星塔</b>　暂停返回可续爬，撤离结算会结束攀登。</p><button class="primary" id="ok">返回</button>',true)
  $('ok').onclick=home
 }
 
